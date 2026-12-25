@@ -20,7 +20,7 @@ import {
   Download,
 } from "lucide-react";
 
-const API_URL = `http://${window.location.hostname}:8000`;
+const API_URL = import.meta.env.VITE_API_URL || "https://shiftx-backend-exe0.onrender.com";
 
 function App() {
   const urlParams = new URLSearchParams(window.location.search);
