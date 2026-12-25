@@ -10,10 +10,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from typing import Optional
+import math
 
 from database import SessionLocal, init_db, Shift, Employee, Attendance
-
-import math
 
 # İş yeri koordinatları (Test için kendi bulunduğun yeri yazabilirsin)
 OFFICE_LAT = 41.0662
@@ -131,6 +130,23 @@ def create_employee(data: EmployeeCreate, db: Session = Depends(get_db)):
 @app.delete("/employees/{employee_id}")
 def delete_employee(employee_id: int, db: Session = Depends(get_db)):
     emp = db.query(Employee).filter(Employee.id == employee_id).first()
+    if not emp:
+        raise HTTPException(status_code=404, detail="Personel bulunamadı.")
+    db.query(Attendance).filter(Attendance.employee_id == employee_id).delete()
+    db.delete(emp)
+    db.commit()
+    return {"ok": True}
+
+# --- Giriş / Çıkış (Scan) ---
+@app.post("/scan")
+def scan_qr(data: ScanRequest, db: Session = Depends(get_db)):
+    if not totp.verify(data.token, valid_window=1):
+        raise HTTPException(status_code=400, detail="QR kodun süresi dolmuş veya geçersiz!")
+
+    emp = db.query(Employee).filter(Employee.id == data.employee_id).first()
+    if not emp:
+        raise HTTPException(status_code=404, detail="Personel bulunamadı.")
+
     # 1. Cihaz Kilidi Kontrolü
     if data.device_id:
         if emp.device_id and emp.device_id != data.device_id:
@@ -150,22 +166,6 @@ def delete_employee(employee_id: int, db: Session = Depends(get_db)):
                 status_code=403,
                 detail=f"İş yeri dışındasınız! (Mesafe: {int(distance)}m / Limit: {MAX_DISTANCE_METERS}m)"
             )
-    if not emp:
-        raise HTTPException(status_code=404, detail="Personel bulunamadı.")
-    db.query(Attendance).filter(Attendance.employee_id == employee_id).delete()
-    db.delete(emp)
-    db.commit()
-    return {"ok": True}
-
-# --- Giriş / Çıkış (Scan) ---
-@app.post("/scan")
-def scan_qr(data: ScanRequest, db: Session = Depends(get_db)):
-    if not totp.verify(data.token, valid_window=1):
-        raise HTTPException(status_code=400, detail="QR kodun süresi dolmuş veya geçersiz!")
-
-    emp = db.query(Employee).filter(Employee.id == data.employee_id).first()
-    if not emp:
-        raise HTTPException(status_code=404, detail="Personel bulunamadı.")
 
     last_log = (
         db.query(Attendance)
@@ -215,6 +215,7 @@ def today_attendance(db: Session = Depends(get_db)):
         }
         for l in logs if l.timestamp.date() == today
     ]
+
 @app.get("/export/excel")
 def export_excel(db: Session = Depends(get_db)):
     logs = (
