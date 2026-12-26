@@ -511,6 +511,9 @@ def export_excel(company: Company = Depends(get_current_company), db: Session = 
 class PortalLoginRequest(BaseModel):
     license_key: str
 
+
+
+    
 @app.post("/company/portal")
 def company_portal(data: PortalLoginRequest, db: Session = Depends(get_db)):
 
