@@ -18,7 +18,6 @@ import {
   Trash2,
   CheckCircle2,
   Download,
-  Settings,
   LogOut,
   MapPin,
 } from "lucide-react";
@@ -35,6 +34,11 @@ function App() {
   const [portalKey, setPortalKey] = useState(localStorage.getItem("shiftx_portal_key") || "");
   const [portalData, setPortalData] = useState(null);
   const [portalLoading, setPortalLoading] = useState(false);
+  const [portalTab, setPortalTab] = useState("overview"); // overview | settings
+  const [pSetName, setPSetName] = useState("");
+  const [pSetLat, setPSetLat] = useState("");
+  const [pSetLng, setPSetLng] = useState("");
+  const [pSetDist, setPSetDist] = useState("150");
 
   const [authLicenseKey, setAuthLicenseKey] = useState("");
   const [adminKey, setAdminKey] = useState(localStorage.getItem("shiftx_super_key") || "");
@@ -72,12 +76,6 @@ function App() {
   const [newShiftTol, setNewShiftTol] = useState(10);
   const [selectedEmpId, setSelectedEmpId] = useState("");
   const [toast, setToast] = useState(null);
-
-  // Şirket ayarları state'leri
-  const [setName, setSetName] = useState("");
-  const [setLat, setSetLat] = useState("");
-  const [setLng, setSetLng] = useState("");
-  const [setDist, setSetDist] = useState("150");
 
   // Mobil okutma state'leri
   const [mobileStatus, setMobileStatus] = useState(null);
@@ -118,10 +116,6 @@ function App() {
       }
       const data = await res.json();
       setCompany(data);
-      setSetName(data.name || "");
-      setSetLat(String(data.office_lat ?? ""));
-      setSetLng(String(data.office_lng ?? ""));
-      setSetDist(String(data.max_distance_meters ?? 150));
     } catch {}
   };
 
@@ -268,12 +262,65 @@ function App() {
       } else {
         setPortalData(data);
         localStorage.setItem("shiftx_portal_key", keyToUse);
+        if (data.registered && data.company) {
+          setPSetName(data.company.name || "");
+          setPSetLat(String(data.company.office_lat ?? ""));
+          setPSetLng(String(data.company.office_lng ?? ""));
+          setPSetDist(String(data.company.max_distance_meters ?? 150));
+        }
       }
     } catch {
       showToast("Sunucuya bağlanılamadı.", "error");
     } finally {
       setPortalLoading(false);
     }
+  };
+
+  const handleSavePortalSettings = async (e) => {
+    e.preventDefault();
+    const keyToUse = portalData?.company?.license_key;
+    if (!keyToUse) return;
+    try {
+      const res = await fetch(`${API_URL}/company/portal/settings`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          license_key: keyToUse,
+          name: pSetName.trim(),
+          office_lat: parseFloat(pSetLat),
+          office_lng: parseFloat(pSetLng),
+          max_distance_meters: parseInt(pSetDist, 10),
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setPortalData((prev) => ({
+          ...prev,
+          company: { ...prev.company, ...data.company },
+        }));
+        showToast("Şirket ayarları güncellendi!");
+      } else {
+        showToast(data.detail || "Ayarlar kaydedilemedi", "error");
+      }
+    } catch {
+      showToast("Sunucuya bağlanılamadı.", "error");
+    }
+  };
+
+  const handleGetPortalLocation = () => {
+    if (!navigator.geolocation) {
+      showToast("Tarayıcınız konum desteklemiyor", "error");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setPSetLat(pos.coords.latitude.toFixed(6));
+        setPSetLng(pos.coords.longitude.toFixed(6));
+        showToast("Konum alındı! Kaydet'e basın.");
+      },
+      () => showToast("Konum izni alınamadı", "error"),
+      { enableHighAccuracy: true }
+    );
   };
 
   const handleGenerateKey = async (e) => {
@@ -469,43 +516,6 @@ function App() {
     }
   };
 
-  const handleSaveSettings = async (e) => {
-    e.preventDefault();
-    const res = await fetch(`${API_URL}/company/settings`, {
-      method: "PUT",
-      headers: authHeaders(),
-      body: JSON.stringify({
-        name: setName.trim(),
-        office_lat: parseFloat(setLat),
-        office_lng: parseFloat(setLng),
-        max_distance_meters: parseInt(setDist, 10),
-      }),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      setCompany((prev) => ({ ...prev, ...data }));
-      showToast("Şirket ayarları kaydedildi");
-    } else {
-      showToast("Ayarlar kaydedilemedi", "error");
-    }
-  };
-
-  const handleGetMyLocation = () => {
-    if (!navigator.geolocation) {
-      showToast("Tarayıcınız konum desteklemiyor", "error");
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setSetLat(pos.coords.latitude.toFixed(6));
-        setSetLng(pos.coords.longitude.toFixed(6));
-        showToast("Konumunuz alındı! Kaydet'e basın.");
-      },
-      () => showToast("Konum izni alınamadı", "error"),
-      { enableHighAccuracy: true }
-    );
-  };
-
   const inputStyle = {
     padding: "11px 14px",
     borderRadius: "12px",
@@ -533,7 +543,7 @@ function App() {
                 Shift<span style={{ color: "var(--accent)" }}>X</span> Şirket Rapor Paneli
               </h1>
               <p style={{ fontSize: "13px", color: "var(--text-muted)", marginBottom: "22px", textAlign: "center" }}>
-                Şirketinize verilen lisans koduyla giriş yapıp tüm giriş-çıkış ve istatistikleri görüntüleyin.
+                Şirketinize verilen lisans koduyla giriş yapıp tüm giriş-çıkış, istatistik ve GPS ayarlarını yönetin.
               </p>
               <form onSubmit={handlePortalLogin} style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
                 <input
@@ -572,7 +582,7 @@ function App() {
             <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
               <div className="glass-card" style={{ padding: "20px 24px", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
                 <div>
-                  <h1 style={{ fontSize: "22px", fontWeight: 800 }}>{portalData.company.name} — İstatistik Paneli</h1>
+                  <h1 style={{ fontSize: "22px", fontWeight: 800 }}>{portalData.company.name} — Yönetim & Rapor Paneli</h1>
                   <div style={{ fontSize: "12px", color: "var(--text-muted)", marginTop: "4px", fontFamily: "'JetBrains Mono', monospace" }}>
                     Kod: {portalData.company.license_key} • Paket: {portalData.company.plan_name}
                   </div>
@@ -582,7 +592,7 @@ function App() {
                     Yenile
                   </button>
                   <button
-                    onClick={() => { setPortalData(null); localStorage.removeItem("shiftx_portal_key"); setPortalKey(""); }}
+                    onClick={() => { setPortalData(null); setPortalTab("overview"); localStorage.removeItem("shiftx_portal_key"); setPortalKey(""); }}
                     className="icon-btn"
                     style={{ color: "var(--danger)" }}
                   >
@@ -591,63 +601,113 @@ function App() {
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "14px" }}>
-                <div className="glass-card" style={{ padding: "18px" }}>
-                  <div style={{ fontSize: "12px", color: "var(--text-muted)", fontWeight: 600 }}>Toplam Personel</div>
-                  <div style={{ fontSize: "28px", fontWeight: 800, marginTop: "6px" }}>{portalData.stats.total_employees}</div>
-                </div>
-                <div className="glass-card" style={{ padding: "18px" }}>
-                  <div style={{ fontSize: "12px", color: "var(--text-muted)", fontWeight: 600 }}>Bugünkü Hareket</div>
-                  <div style={{ fontSize: "28px", fontWeight: 800, marginTop: "6px", color: "#38bdf8" }}>{portalData.stats.today_logs}</div>
-                </div>
-                <div className="glass-card" style={{ padding: "18px" }}>
-                  <div style={{ fontSize: "12px", color: "var(--text-muted)", fontWeight: 600 }}>Toplam Giriş</div>
-                  <div style={{ fontSize: "28px", fontWeight: 800, marginTop: "6px", color: "var(--accent)" }}>{portalData.stats.total_in}</div>
-                </div>
-                <div className="glass-card" style={{ padding: "18px" }}>
-                  <div style={{ fontSize: "12px", color: "var(--text-muted)", fontWeight: 600 }}>Toplam Çıkış</div>
-                  <div style={{ fontSize: "28px", fontWeight: 800, marginTop: "6px", color: "#f59e0b" }}>{portalData.stats.total_out}</div>
-                </div>
-                <div className="glass-card" style={{ padding: "18px" }}>
-                  <div style={{ fontSize: "12px", color: "var(--text-muted)", fontWeight: 600 }}>Geç Kalma</div>
-                  <div style={{ fontSize: "28px", fontWeight: 800, marginTop: "6px", color: "var(--danger)" }}>{portalData.stats.late_count}</div>
-                </div>
+              <div style={{ display: "flex", gap: "8px", background: "var(--item-bg)", padding: "5px", borderRadius: "12px" }}>
+                <button
+                  onClick={() => setPortalTab("overview")}
+                  style={{ flex: 1, padding: "10px", borderRadius: "9px", border: "none", fontWeight: 700, cursor: "pointer", background: portalTab === "overview" ? "var(--accent)" : "transparent", color: portalTab === "overview" ? "#fff" : "var(--text-muted)" }}
+                >
+                  İstatistikler & Kayıtlar
+                </button>
+                <button
+                  onClick={() => setPortalTab("settings")}
+                  style={{ flex: 1, padding: "10px", borderRadius: "9px", border: "none", fontWeight: 700, cursor: "pointer", background: portalTab === "settings" ? "var(--accent)" : "transparent", color: portalTab === "settings" ? "#fff" : "var(--text-muted)" }}
+                >
+                  Şirket Ayarları (GPS)
+                </button>
               </div>
 
-              <div className="glass-card" style={{ padding: "22px" }}>
-                <h2 style={{ fontSize: "17px", fontWeight: 700, marginBottom: "14px" }}>Personel Bazlı Özet ({portalData.employees.length})</h2>
-                <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-                  {portalData.employees.map((e) => (
-                    <div key={e.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px 16px", borderRadius: "12px", background: "var(--item-bg)", border: "1px solid var(--card-border)", flexWrap: "wrap", gap: "8px" }}>
-                      <div>
-                        <span style={{ fontWeight: 700 }}>{e.full_name}</span>
-                        <span style={{ fontSize: "12px", color: "var(--text-muted)", marginLeft: "8px" }}>Vardiya: {e.shift_name}</span>
-                      </div>
-                      <div style={{ fontSize: "13px", fontFamily: "'JetBrains Mono', monospace", display: "flex", gap: "14px" }}>
-                        <span style={{ color: "var(--accent)" }}>Giriş: {e.total_in}</span>
-                        <span style={{ color: "#f59e0b" }}>Çıkış: {e.total_out}</span>
-                        <span style={{ color: "var(--danger)" }}>Geç: {e.late_count}</span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
+              {portalTab === "settings" ? (
+                <form onSubmit={handleSavePortalSettings} className="glass-card" style={{ padding: "24px", maxWidth: "560px", display: "flex", flexDirection: "column", gap: "14px" }}>
+                  <h2 style={{ fontSize: "18px", fontWeight: 700 }}>İş Yeri & GPS Geofencing Ayarları</h2>
+                  <p style={{ fontSize: "13px", color: "var(--text-muted)" }}>
+                    Personeller yalnızca belirlediğiniz koordinatın mesafe limiti içindeyse QR okutabilir.
+                  </p>
+                  <label style={{ fontSize: "12px", fontWeight: 600, color: "var(--text-muted)" }}>Şirket Adı</label>
+                  <input type="text" value={pSetName} onChange={(e) => setPSetName(e.target.value)} style={inputStyle} required />
 
-              <div className="glass-card" style={{ padding: "22px" }}>
-                <h2 style={{ fontSize: "17px", fontWeight: 700, marginBottom: "14px" }}>Tüm Giriş / Çıkış Geçmişi ({portalData.logs.length})</h2>
-                <div style={{ display: "flex", flexDirection: "column", gap: "8px", maxHeight: "420px", overflowY: "auto" }}>
-                  {portalData.logs.length === 0 && <p style={{ color: "var(--text-muted)", fontSize: "14px" }}>Henüz kayıt yok.</p>}
-                  {portalData.logs.map((l) => (
-                    <div key={l.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px 16px", borderRadius: "12px", background: "var(--item-bg)", border: "1px solid var(--card-border)", flexWrap: "wrap", gap: "8px" }}>
-                      <span style={{ fontWeight: 700 }}>{l.employee}</span>
-                      <span style={{ fontSize: "12px", color: l.status.includes("Geç") ? "var(--danger)" : "var(--accent)" }}>{l.status}</span>
-                      <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: "12px", color: "var(--text-muted)" }}>
-                        {l.action} • {l.date} {l.time}
-                      </span>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                    <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                      <label style={{ fontSize: "12px", fontWeight: 600, color: "var(--text-muted)" }}>Enlem (Latitude)</label>
+                      <input type="text" value={pSetLat} onChange={(e) => setPSetLat(e.target.value)} style={inputStyle} required />
                     </div>
-                  ))}
-                </div>
-              </div>
+                    <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                      <label style={{ fontSize: "12px", fontWeight: 600, color: "var(--text-muted)" }}>Boylam (Longitude)</label>
+                      <input type="text" value={pSetLng} onChange={(e) => setPSetLng(e.target.value)} style={inputStyle} required />
+                    </div>
+                  </div>
+
+                  <button type="button" onClick={handleGetPortalLocation} className="icon-btn" style={{ justifyContent: "center" }}>
+                    <MapPin size={16} color="var(--accent)" /> Şu Anki Konumumu Al
+                  </button>
+
+                  <label style={{ fontSize: "12px", fontWeight: 600, color: "var(--text-muted)" }}>İzin Verilen Mesafe Limiti (Metre)</label>
+                  <input type="number" value={pSetDist} onChange={(e) => setPSetDist(e.target.value)} style={inputStyle} required />
+
+                  <button type="submit" className="icon-btn" style={{ justifyContent: "center", background: "var(--accent)", color: "#fff", borderColor: "var(--accent)", padding: "13px" }}>
+                    Ayarları Kaydet
+                  </button>
+                </form>
+              ) : (
+                <>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "14px" }}>
+                    <div className="glass-card" style={{ padding: "18px" }}>
+                      <div style={{ fontSize: "12px", color: "var(--text-muted)", fontWeight: 600 }}>Toplam Personel</div>
+                      <div style={{ fontSize: "28px", fontWeight: 800, marginTop: "6px" }}>{portalData.stats.total_employees}</div>
+                    </div>
+                    <div className="glass-card" style={{ padding: "18px" }}>
+                      <div style={{ fontSize: "12px", color: "var(--text-muted)", fontWeight: 600 }}>Bugünkü Hareket</div>
+                      <div style={{ fontSize: "28px", fontWeight: 800, marginTop: "6px", color: "#38bdf8" }}>{portalData.stats.today_logs}</div>
+                    </div>
+                    <div className="glass-card" style={{ padding: "18px" }}>
+                      <div style={{ fontSize: "12px", color: "var(--text-muted)", fontWeight: 600 }}>Toplam Giriş</div>
+                      <div style={{ fontSize: "28px", fontWeight: 800, marginTop: "6px", color: "var(--accent)" }}>{portalData.stats.total_in}</div>
+                    </div>
+                    <div className="glass-card" style={{ padding: "18px" }}>
+                      <div style={{ fontSize: "12px", color: "var(--text-muted)", fontWeight: 600 }}>Toplam Çıkış</div>
+                      <div style={{ fontSize: "28px", fontWeight: 800, marginTop: "6px", color: "#f59e0b" }}>{portalData.stats.total_out}</div>
+                    </div>
+                    <div className="glass-card" style={{ padding: "18px" }}>
+                      <div style={{ fontSize: "12px", color: "var(--text-muted)", fontWeight: 600 }}>Geç Kalma</div>
+                      <div style={{ fontSize: "28px", fontWeight: 800, marginTop: "6px", color: "var(--danger)" }}>{portalData.stats.late_count}</div>
+                    </div>
+                  </div>
+
+                  <div className="glass-card" style={{ padding: "22px" }}>
+                    <h2 style={{ fontSize: "17px", fontWeight: 700, marginBottom: "14px" }}>Personel Bazlı Özet ({portalData.employees.length})</h2>
+                    <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                      {portalData.employees.map((e) => (
+                        <div key={e.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px 16px", borderRadius: "12px", background: "var(--item-bg)", border: "1px solid var(--card-border)", flexWrap: "wrap", gap: "8px" }}>
+                          <div>
+                            <span style={{ fontWeight: 700 }}>{e.full_name}</span>
+                            <span style={{ fontSize: "12px", color: "var(--text-muted)", marginLeft: "8px" }}>Vardiya: {e.shift_name}</span>
+                          </div>
+                          <div style={{ fontSize: "13px", fontFamily: "'JetBrains Mono', monospace", display: "flex", gap: "14px" }}>
+                            <span style={{ color: "var(--accent)" }}>Giriş: {e.total_in}</span>
+                            <span style={{ color: "#f59e0b" }}>Çıkış: {e.total_out}</span>
+                            <span style={{ color: "var(--danger)" }}>Geç: {e.late_count}</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="glass-card" style={{ padding: "22px" }}>
+                    <h2 style={{ fontSize: "17px", fontWeight: 700, marginBottom: "14px" }}>Tüm Giriş / Çıkış Geçmişi ({portalData.logs.length})</h2>
+                    <div style={{ display: "flex", flexDirection: "column", gap: "8px", maxHeight: "420px", overflowY: "auto" }}>
+                      {portalData.logs.length === 0 && <p style={{ color: "var(--text-muted)", fontSize: "14px" }}>Henüz kayıt yok.</p>}
+                      {portalData.logs.map((l) => (
+                        <div key={l.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px 16px", borderRadius: "12px", background: "var(--item-bg)", border: "1px solid var(--card-border)", flexWrap: "wrap", gap: "8px" }}>
+                          <span style={{ fontWeight: 700 }}>{l.employee}</span>
+                          <span style={{ fontSize: "12px", color: l.status.includes("Geç") ? "var(--danger)" : "var(--accent)" }}>{l.status}</span>
+                          <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: "12px", color: "var(--text-muted)" }}>
+                            {l.action} • {l.date} {l.time}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
           )}
         </div>
@@ -1033,7 +1093,6 @@ function App() {
             <button className={`nav-btn ${tab === "logs" ? "active" : ""}`} onClick={() => setTab("logs")}><Activity size={18} /> Canlı Akış</button>
             <button className={`nav-btn ${tab === "staff" ? "active" : ""}`} onClick={() => setTab("staff")}><Users size={18} /> Personeller</button>
             <button className={`nav-btn ${tab === "shifts" ? "active" : ""}`} onClick={() => setTab("shifts")}><CalendarClock size={18} /> Vardiyalar</button>
-            <button className={`nav-btn ${tab === "settings" ? "active" : ""}`} onClick={() => setTab("settings")}><Settings size={18} /> Şirket Ayarları</button>
           </nav>
         </div>
 
@@ -1063,7 +1122,6 @@ function App() {
               {tab === "logs" && "Canlı Giriş / Çıkış Akışı"}
               {tab === "staff" && "Personel Yönetimi"}
               {tab === "shifts" && "Vardiya & Mesai Planı"}
-              {tab === "settings" && "Şirket & Konum Ayarları"}
             </h1>
             <p style={{ fontSize: "13px", color: "var(--text-muted)", marginTop: "2px" }}>
               {now.toLocaleDateString("tr-TR", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
@@ -1273,39 +1331,6 @@ function App() {
               </div>
             </div>
           </div>
-        )}
-
-        {tab === "settings" && (
-          <form onSubmit={handleSaveSettings} className="glass-card" style={{ padding: "24px", maxWidth: "560px", display: "flex", flexDirection: "column", gap: "14px" }}>
-            <h2 style={{ fontSize: "18px", fontWeight: 700 }}>İş Yeri & GPS Geofencing Ayarları</h2>
-            <p style={{ fontSize: "13px", color: "var(--text-muted)" }}>
-              Personeller yalnızca belirlediğiniz koordinatın mesafe limiti içindeyse QR okutabilir.
-            </p>
-            <label style={{ fontSize: "12px", fontWeight: 600, color: "var(--text-muted)" }}>Şirket Adı</label>
-            <input type="text" value={setName} onChange={(e) => setSetName(e.target.value)} style={inputStyle} required />
-
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
-              <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-                <label style={{ fontSize: "12px", fontWeight: 600, color: "var(--text-muted)" }}>Enlem (Latitude)</label>
-                <input type="text" value={setLat} onChange={(e) => setSetLat(e.target.value)} style={inputStyle} required />
-              </div>
-              <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-                <label style={{ fontSize: "12px", fontWeight: 600, color: "var(--text-muted)" }}>Boylam (Longitude)</label>
-                <input type="text" value={setLng} onChange={(e) => setSetLng(e.target.value)} style={inputStyle} required />
-              </div>
-            </div>
-
-            <button type="button" onClick={handleGetMyLocation} className="icon-btn" style={{ justifyContent: "center" }}>
-              <MapPin size={16} color="var(--accent)" /> Şu Anki Konumumu Al
-            </button>
-
-            <label style={{ fontSize: "12px", fontWeight: 600, color: "var(--text-muted)" }}>İzin Verilen Mesafe Limiti (Metre)</label>
-            <input type="number" value={setDist} onChange={(e) => setSetDist(e.target.value)} style={inputStyle} required />
-
-            <button type="submit" className="icon-btn" style={{ justifyContent: "center", background: "var(--accent)", color: "#fff", borderColor: "var(--accent)", padding: "13px" }}>
-              Ayarları Kaydet
-            </button>
-          </form>
         )}
       </main>
     </div>
