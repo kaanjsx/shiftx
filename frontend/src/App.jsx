@@ -27,8 +27,14 @@ const API_URL = import.meta.env.VITE_API_URL || "https://shiftx-backend-exe0.onr
 
 function App() {
   const urlParams = new URLSearchParams(window.location.search);
+  const isAdminPanel = urlParams.get("admin") === "true";
   const scanTokenFromUrl = urlParams.get("scan");
   const companyIdFromUrl = urlParams.get("company");
+
+  const [authLicenseKey, setAuthLicenseKey] = useState("");
+  const [adminKey, setAdminKey] = useState(localStorage.getItem("shiftx_super_key") || "");
+  const [adminAuthed, setAdminAuthed] = useState(false);
+  const [licenseKeys, setLicenseKeys] = useState([]);
 
   const [authToken, setAuthToken] = useState(localStorage.getItem("shiftx_token") || "");
   const [company, setCompany] = useState(null);
@@ -158,7 +164,7 @@ function App() {
   };
 
   useEffect(() => {
-    if (!authToken || scanTokenFromUrl) return;
+    if (!authToken || scanTokenFromUrl || isAdminPanel) return;
     fetchCompanyProfile();
     fetchQR();
     fetchLogs();
@@ -191,7 +197,12 @@ function App() {
       const body =
         authMode === "login"
           ? { email: authEmail, password: authPassword }
-          : { company_name: authName, email: authEmail, password: authPassword };
+          : {
+              company_name: authName,
+              email: authEmail,
+              password: authPassword,
+              license_key: authLicenseKey.trim().toUpperCase(),
+            };
 
       const res = await fetch(`${API_URL}${endpoint}`, {
         method: "POST",
@@ -212,6 +223,47 @@ function App() {
     } finally {
       setAuthLoading(false);
     }
+  };
+
+  const fetchAdminKeys = async (keyToUse = adminKey) => {
+    try {
+      const res = await fetch(`${API_URL}/admin/keys`, {
+        headers: { "x-admin-key": keyToUse },
+      });
+      if (res.ok) {
+        setLicenseKeys(await res.json());
+        setAdminAuthed(true);
+        localStorage.setItem("shiftx_super_key", keyToUse);
+      } else {
+        showToast("Yönetici anahtarı hatalı!", "error");
+      }
+    } catch {
+      showToast("Sunucuya bağlanılamadı.", "error");
+    }
+  };
+
+  const handleGenerateKey = async () => {
+    const res = await fetch(`${API_URL}/admin/keys`, {
+      method: "POST",
+      headers: { "x-admin-key": adminKey },
+    });
+    if (res.ok) {
+      const data = await res.json();
+      navigator.clipboard?.writeText(data.key);
+      showToast(`Yeni kod üretildi ve kopyalandı: ${data.key}`);
+      fetchAdminKeys();
+    } else {
+      showToast("Kod üretilemedi", "error");
+    }
+  };
+
+  const handleDeleteKey = async (id) => {
+    await fetch(`${API_URL}/admin/keys/${id}`, {
+      method: "DELETE",
+      headers: { "x-admin-key": adminKey },
+    });
+    fetchAdminKeys();
+    showToast("Anahtar silindi");
   };
 
   const getDeviceId = () => {
@@ -414,6 +466,81 @@ function App() {
     outline: "none",
   };
 
+  // 0) SÜPER YÖNETİCİ PANELİ (/?admin=true)
+  if (isAdminPanel) {
+    return (
+      <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "24px" }}>
+        {toast && (
+          <div className="glass-card" style={{ position: "fixed", bottom: "20px", right: "20px", padding: "14px 20px", zIndex: 1000, borderColor: toast.type === "error" ? "var(--danger)" : "var(--accent)", fontSize: "14px", fontWeight: 600 }}>
+            {toast.msg}
+          </div>
+        )}
+        <div className="glass-card" style={{ width: "100%", maxWidth: "600px", padding: "32px" }}>
+          <h1 style={{ fontSize: "22px", fontWeight: 800, marginBottom: "6px" }}>
+            Shift<span style={{ color: "var(--accent)" }}>X</span> Süper Yönetici Paneli
+          </h1>
+          <p style={{ fontSize: "13px", color: "var(--text-muted)", marginBottom: "22px" }}>
+            Şirketler için tek kullanımlık lisans anahtarı (key) üretin ve takip edin.
+          </p>
+
+          {!adminAuthed ? (
+            <form onSubmit={(e) => { e.preventDefault(); fetchAdminKeys(adminKey); }} style={{ display: "flex", gap: "10px" }}>
+              <input
+                type="password"
+                placeholder="Yönetici Anahtarı (SUPER_ADMIN_KEY)"
+                value={adminKey}
+                onChange={(e) => setAdminKey(e.target.value)}
+                style={{ ...inputStyle, flex: 1 }}
+                required
+              />
+              <button type="submit" className="icon-btn" style={{ background: "var(--accent)", color: "#fff", borderColor: "var(--accent)", padding: "11px 20px" }}>
+                Giriş Yap
+              </button>
+            </form>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+              <button onClick={handleGenerateKey} className="icon-btn" style={{ justifyContent: "center", background: "var(--accent)", color: "#fff", borderColor: "var(--accent)", padding: "13px", fontSize: "15px" }}>
+                <Plus size={18} /> Yeni Şirket Kodu Üret
+              </button>
+
+              <div style={{ display: "flex", flexDirection: "column", gap: "10px", maxHeight: "400px", overflowY: "auto" }}>
+                {licenseKeys.length === 0 && (
+                  <p style={{ color: "var(--text-muted)", fontSize: "14px", textAlign: "center" }}>Henüz üretilmiş kod yok.</p>
+                )}
+                {licenseKeys.map((k) => (
+                  <div key={k.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "14px 16px", borderRadius: "14px", background: "var(--item-bg)", border: "1px solid var(--card-border)" }}>
+                    <div>
+                      <div style={{ fontFamily: "'JetBrains Mono', monospace", fontWeight: 700, fontSize: "15px", color: k.is_used ? "var(--text-muted)" : "var(--accent)" }}>
+                        {k.key}
+                      </div>
+                      <div style={{ fontSize: "12px", color: "var(--text-muted)", marginTop: "2px" }}>
+                        {k.is_used ? `Kullanıldı: ${k.used_by_company}` : "Boşta (Kullanılabilir)"} • {k.created_at}
+                      </div>
+                    </div>
+                    <div style={{ display: "flex", gap: "8px" }}>
+                      {!k.is_used && (
+                        <button
+                          onClick={() => { navigator.clipboard?.writeText(k.key); showToast("Kopyalandı!"); }}
+                          className="icon-btn"
+                          style={{ padding: "7px 12px", fontSize: "12px" }}
+                        >
+                          Kopyala
+                        </button>
+                      )}
+                      <button onClick={() => handleDeleteKey(k.id)} className="icon-btn" style={{ padding: "7px 10px", color: "var(--danger)" }}>
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   // 1) TELEFONLA QR OKUTULDUĞUNDA AÇILAN MOBİL EKRAN (Public)
   if (scanTokenFromUrl) {
     return (
@@ -519,14 +646,24 @@ function App() {
 
           <form onSubmit={handleAuthSubmit} style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
             {authMode === "register" && (
-              <input
-                type="text"
-                placeholder="Şirket / İşletme Adı"
-                value={authName}
-                onChange={(e) => setAuthName(e.target.value)}
-                required
-                style={inputStyle}
-              />
+              <>
+                <input
+                  type="text"
+                  placeholder="Şirket / İşletme Adı"
+                  value={authName}
+                  onChange={(e) => setAuthName(e.target.value)}
+                  required
+                  style={inputStyle}
+                />
+                <input
+                  type="text"
+                  placeholder="Lisans Anahtarı (ör. SHIFTX-A1B2-C3D4)"
+                  value={authLicenseKey}
+                  onChange={(e) => setAuthLicenseKey(e.target.value)}
+                  required
+                  style={{ ...inputStyle, fontFamily: "'JetBrains Mono', monospace", textTransform: "uppercase" }}
+                />
+              </>
             )}
             <input
               type="email"

@@ -60,5 +60,13 @@ class Attendance(Base):
     company = relationship("Company", back_populates="attendances")
     employee = relationship("Employee", back_populates="attendances")
 
+class LicenseKey(Base):
+    __tablename__ = "license_keys"
+    id = Column(Integer, primary_key=True, index=True)
+    key = Column(String, unique=True, index=True, nullable=False)
+    is_used = Column(Integer, default=0)  # 0: Boşta, 1: Kullanıldı
+    used_by_company = Column(String, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    
 def init_db():
     Base.metadata.create_all(bind=engine)

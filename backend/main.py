@@ -1,5 +1,9 @@
 import os
 import math
+import secrets
+from database import SessionLocal, init_db, Company, Shift, Employee, Attendance, LicenseKey
+
+SUPER_ADMIN_KEY = os.getenv("SUPER_ADMIN_KEY", "ShiftX-Master-2026")
 import time
 import pyotp
 import bcrypt
@@ -81,6 +85,7 @@ class RegisterRequest(BaseModel):
     company_name: str
     email: str
     password: str
+    license_key: str
 
 class LoginRequest(BaseModel):
     email: str
@@ -118,9 +123,17 @@ def root():
 # --- Kimlik Doğrulama (Auth) ---
 @app.post("/auth/register")
 def register_company(data: RegisterRequest, db: Session = Depends(get_db)):
+    key_str = data.license_key.strip().upper()
+    lic = db.query(LicenseKey).filter(LicenseKey.key == key_str).first()
+    if not lic:
+        raise HTTPException(status_code=400, detail="Geçersiz lisans anahtarı!")
+    if lic.is_used == 1:
+        raise HTTPException(status_code=400, detail="Bu lisans anahtarı daha önce kullanılmış!")
+
     existing = db.query(Company).filter(Company.email == data.email.lower().strip()).first()
     if existing:
         raise HTTPException(status_code=400, detail="Bu e-posta adresi zaten kayıtlı.")
+
     company = Company(
         name=data.company_name.strip(),
         email=data.email.lower().strip(),
@@ -130,6 +143,12 @@ def register_company(data: RegisterRequest, db: Session = Depends(get_db)):
     db.add(company)
     db.commit()
     db.refresh(company)
+
+    # Lisans anahtarını kullanıldı olarak işaretle
+    lic.is_used = 1
+    lic.used_by_company = company.name
+    db.commit()
+
     token = create_token(company.id, company.email)
     return {
         "token": token,
@@ -143,6 +162,47 @@ def register_company(data: RegisterRequest, db: Session = Depends(get_db)):
         },
     }
 
+# --- SÜPER YÖNETİCİ (Lisans Anahtarı Yönetimi) ---
+def verify_super_admin(x_admin_key: Optional[str] = Header(None)):
+    if x_admin_key != SUPER_ADMIN_KEY:
+        raise HTTPException(status_code=403, detail="Yönetici anahtarı hatalı!")
+    return True
+
+@app.get("/admin/keys")
+def list_license_keys(_: bool = Depends(verify_super_admin), db: Session = Depends(get_db)):
+    keys = db.query(LicenseKey).order_by(LicenseKey.id.desc()).all()
+    return [
+        {
+            "id": k.id,
+            "key": k.key,
+            "is_used": bool(k.is_used),
+            "used_by_company": k.used_by_company,
+            "created_at": k.created_at.strftime("%d.%m.%Y %H:%M"),
+        }
+        for k in keys
+    ]
+
+@app.post("/admin/keys")
+def generate_license_key(_: bool = Depends(verify_super_admin), db: Session = Depends(get_db)):
+    part1 = secrets.token_hex(2).upper()
+    part2 = secrets.token_hex(2).upper()
+    new_key = f"SHIFTX-{part1}-{part2}"
+    lic = LicenseKey(key=new_key, is_used=0)
+    db.add(lic)
+    db.commit()
+    db.refresh(lic)
+    return {"id": lic.id, "key": lic.key, "is_used": False, "used_by_company": None}
+
+@app.delete("/admin/keys/{key_id}")
+def delete_license_key(key_id: int, _: bool = Depends(verify_super_admin), db: Session = Depends(get_db)):
+    lic = db.query(LicenseKey).filter(LicenseKey.id == key_id).first()
+    if not lic:
+        raise HTTPException(status_code=404, detail="Anahtar bulunamadı.")
+    db.delete(lic)
+    db.commit()
+    return {"ok": True}
+
+    
 @app.post("/auth/login")
 def login_company(data: LoginRequest, db: Session = Depends(get_db)):
     company = db.query(Company).filter(Company.email == data.email.lower().strip()).first()
