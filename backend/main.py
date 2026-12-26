@@ -1,33 +1,27 @@
-from io import BytesIO
-from fastapi.responses import StreamingResponse
-from openpyxl import Workbook
-from openpyxl.styles import Font, PatternFill, Alignment
+import os
+import math
 import time
 import pyotp
-from datetime import datetime
-from fastapi import FastAPI, Depends, HTTPException
+import bcrypt
+import jwt
+from io import BytesIO
+from datetime import datetime, timedelta
+from typing import Optional
+
+from fastapi import FastAPI, Depends, HTTPException, Header
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
-from typing import Optional
-import math
+from openpyxl import Workbook
+from openpyxl.styles import Font, PatternFill, Alignment
 
-from database import SessionLocal, init_db, Shift, Employee, Attendance
+from database import SessionLocal, init_db, Company, Shift, Employee, Attendance
 
-# İş yeri koordinatları (Test için kendi bulunduğun yeri yazabilirsin)
-OFFICE_LAT = 41.0662
-OFFICE_LNG = 28.9128
-MAX_DISTANCE_METERS = 150  # İzin verilen maksimum mesafe (metre)
+JWT_SECRET = os.getenv("JWT_SECRET", "shiftx-super-secret-change-in-production")
+JWT_ALGORITHM = "HS256"
 
-def calculate_distance(lat1, lon1, lat2, lon2):
-    R = 6371000  # Dünya yarıçapı (metre)
-    phi1, phi2 = math.radians(lat1), math.radians(lat2)
-    dphi = math.radians(lat2 - lat1)
-    dlambda = math.radians(lon2 - lon1)
-    a = math.sin(dphi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(dlambda / 2) ** 2
-    return R * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
-
-app = FastAPI(title="ShiftX API")
+app = FastAPI(title="ShiftX Multi-Tenant SaaS API")
 
 app.add_middleware(
     CORSMiddleware,
@@ -36,9 +30,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-QR_SECRET = pyotp.random_base32()
-totp = pyotp.TOTP(QR_SECRET, interval=30)
 
 init_db()
 
@@ -49,8 +40,60 @@ def get_db():
     finally:
         db.close()
 
+def calculate_distance(lat1, lon1, lat2, lon2):
+    R = 6371000
+    phi1, phi2 = math.radians(lat1), math.radians(lat2)
+    dphi = math.radians(lat2 - lat1)
+    dlambda = math.radians(lon2 - lon1)
+    a = math.sin(dphi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(dlambda / 2) ** 2
+    return R * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+
+def hash_password(password: str) -> str:
+    return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
+
+def verify_password(password: str, hashed: str) -> bool:
+    return bcrypt.checkpw(password.encode("utf-8"), hashed.encode("utf-8"))
+
+def create_token(company_id: int, email: str) -> str:
+    payload = {
+        "company_id": company_id,
+        "email": email,
+        "exp": datetime.utcnow() + timedelta(days=7),
+    }
+    return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+
+def get_current_company(authorization: Optional[str] = Header(None), db: Session = Depends(get_db)) -> Company:
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Oturum açmanız gerekiyor.")
+    token = authorization.split(" ", 1)[1]
+    try:
+        payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+        company_id = payload.get("company_id")
+    except Exception:
+        raise HTTPException(status_code=401, detail="Oturum süresi dolmuş veya geçersiz token.")
+    company = db.query(Company).filter(Company.id == company_id).first()
+    if not company:
+        raise HTTPException(status_code=401, detail="Şirket bulunamadı.")
+    return company
+
 # --- Şemalar ---
+class RegisterRequest(BaseModel):
+    company_name: str
+    email: str
+    password: str
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+
+class CompanySettingsUpdate(BaseModel):
+    name: Optional[str] = None
+    office_lat: Optional[float] = None
+    office_lng: Optional[float] = None
+    max_distance_meters: Optional[int] = None
+
 class ScanRequest(BaseModel):
+    company_id: int
     employee_id: int
     token: str
     device_id: Optional[str] = None
@@ -67,25 +110,114 @@ class ShiftCreate(BaseModel):
     end_time: str
     tolerance_min: int = 10
 
-# --- Genel & QR ---
+# --- Genel ---
 @app.get("/")
 def root():
-    return {"message": "ShiftX API Çalışıyor"}
+    return {"message": "ShiftX Multi-Tenant SaaS API Çalışıyor"}
 
+# --- Kimlik Doğrulama (Auth) ---
+@app.post("/auth/register")
+def register_company(data: RegisterRequest, db: Session = Depends(get_db)):
+    existing = db.query(Company).filter(Company.email == data.email.lower().strip()).first()
+    if existing:
+        raise HTTPException(status_code=400, detail="Bu e-posta adresi zaten kayıtlı.")
+    company = Company(
+        name=data.company_name.strip(),
+        email=data.email.lower().strip(),
+        password_hash=hash_password(data.password),
+        qr_secret=pyotp.random_base32(),
+    )
+    db.add(company)
+    db.commit()
+    db.refresh(company)
+    token = create_token(company.id, company.email)
+    return {
+        "token": token,
+        "company": {
+            "id": company.id,
+            "name": company.name,
+            "email": company.email,
+            "office_lat": company.office_lat,
+            "office_lng": company.office_lng,
+            "max_distance_meters": company.max_distance_meters,
+        },
+    }
+
+@app.post("/auth/login")
+def login_company(data: LoginRequest, db: Session = Depends(get_db)):
+    company = db.query(Company).filter(Company.email == data.email.lower().strip()).first()
+    if not company or not verify_password(data.password, company.password_hash):
+        raise HTTPException(status_code=401, detail="E-posta veya şifre hatalı.")
+    token = create_token(company.id, company.email)
+    return {
+        "token": token,
+        "company": {
+            "id": company.id,
+            "name": company.name,
+            "email": company.email,
+            "office_lat": company.office_lat,
+            "office_lng": company.office_lng,
+            "max_distance_meters": company.max_distance_meters,
+        },
+    }
+
+@app.get("/company/me")
+def get_company_profile(company: Company = Depends(get_current_company)):
+    return {
+        "id": company.id,
+        "name": company.name,
+        "email": company.email,
+        "office_lat": company.office_lat,
+        "office_lng": company.office_lng,
+        "max_distance_meters": company.max_distance_meters,
+    }
+
+@app.put("/company/settings")
+def update_company_settings(
+    data: CompanySettingsUpdate,
+    company: Company = Depends(get_current_company),
+    db: Session = Depends(get_db),
+):
+    if data.name is not None:
+        company.name = data.name.strip()
+    if data.office_lat is not None:
+        company.office_lat = data.office_lat
+    if data.office_lng is not None:
+        company.office_lng = data.office_lng
+    if data.max_distance_meters is not None:
+        company.max_distance_meters = data.max_distance_meters
+    db.commit()
+    db.refresh(company)
+    return {
+        "id": company.id,
+        "name": company.name,
+        "office_lat": company.office_lat,
+        "office_lng": company.office_lng,
+        "max_distance_meters": company.max_distance_meters,
+    }
+
+# --- Şirkete Özel QR ---
 @app.get("/qr/current")
-def get_current_qr():
+def get_current_qr(company: Company = Depends(get_current_company)):
+    totp = pyotp.TOTP(company.qr_secret, interval=30)
     token = totp.now()
     remaining = 30 - (int(time.time()) % 30)
-    return {"token": token, "remaining_seconds": remaining}
+    return {
+        "company_id": company.id,
+        "company_name": company.name,
+        "token": token,
+        "remaining_seconds": remaining,
+    }
 
 # --- Vardiya (Shift) İşlemleri ---
 @app.get("/shifts")
-def list_shifts(db: Session = Depends(get_db)):
-    return db.query(Shift).all()
+def list_shifts(company: Company = Depends(get_current_company), db: Session = Depends(get_db)):
+    return db.query(Shift).filter(Shift.company_id == company.id).all()
 
 @app.post("/shifts")
-def create_shift(data: ShiftCreate, db: Session = Depends(get_db)):
+def create_shift(data: ShiftCreate, company: Company = Depends(get_current_company), db: Session = Depends(get_db)):
     shift = Shift(
+        company_id=company.id,
         name=data.name,
         start_time=data.start_time,
         end_time=data.end_time,
@@ -97,8 +229,8 @@ def create_shift(data: ShiftCreate, db: Session = Depends(get_db)):
     return shift
 
 @app.delete("/shifts/{shift_id}")
-def delete_shift(shift_id: int, db: Session = Depends(get_db)):
-    shift = db.query(Shift).filter(Shift.id == shift_id).first()
+def delete_shift(shift_id: int, company: Company = Depends(get_current_company), db: Session = Depends(get_db)):
+    shift = db.query(Shift).filter(Shift.id == shift_id, Shift.company_id == company.id).first()
     if not shift:
         raise HTTPException(status_code=404, detail="Vardiya bulunamadı.")
     db.delete(shift)
@@ -107,8 +239,8 @@ def delete_shift(shift_id: int, db: Session = Depends(get_db)):
 
 # --- Personel İşlemleri ---
 @app.get("/employees")
-def list_employees(db: Session = Depends(get_db)):
-    employees = db.query(Employee).all()
+def list_employees(company: Company = Depends(get_current_company), db: Session = Depends(get_db)):
+    employees = db.query(Employee).filter(Employee.company_id == company.id).all()
     return [
         {
             "id": e.id,
@@ -120,34 +252,39 @@ def list_employees(db: Session = Depends(get_db)):
     ]
 
 @app.post("/employees")
-def create_employee(data: EmployeeCreate, db: Session = Depends(get_db)):
-    emp = Employee(full_name=data.full_name, shift_id=data.shift_id)
+def create_employee(data: EmployeeCreate, company: Company = Depends(get_current_company), db: Session = Depends(get_db)):
+    emp = Employee(company_id=company.id, full_name=data.full_name, shift_id=data.shift_id)
     db.add(emp)
     db.commit()
     db.refresh(emp)
     return {"id": emp.id, "full_name": emp.full_name, "shift_id": emp.shift_id}
 
 @app.delete("/employees/{employee_id}")
-def delete_employee(employee_id: int, db: Session = Depends(get_db)):
-    emp = db.query(Employee).filter(Employee.id == employee_id).first()
+def delete_employee(employee_id: int, company: Company = Depends(get_current_company), db: Session = Depends(get_db)):
+    emp = db.query(Employee).filter(Employee.id == employee_id, Employee.company_id == company.id).first()
     if not emp:
         raise HTTPException(status_code=404, detail="Personel bulunamadı.")
-    db.query(Attendance).filter(Attendance.employee_id == employee_id).delete()
+    db.query(Attendance).filter(Attendance.employee_id == employee_id, Attendance.company_id == company.id).delete()
     db.delete(emp)
     db.commit()
     return {"ok": True}
 
-# --- Giriş / Çıkış (Scan) ---
+# --- Giriş / Çıkış (Scan - Personel Telefonundan Public) ---
 @app.post("/scan")
 def scan_qr(data: ScanRequest, db: Session = Depends(get_db)):
+    company = db.query(Company).filter(Company.id == data.company_id).first()
+    if not company:
+        raise HTTPException(status_code=404, detail="Şirket bulunamadı.")
+
+    totp = pyotp.TOTP(company.qr_secret, interval=30)
     if not totp.verify(data.token, valid_window=1):
         raise HTTPException(status_code=400, detail="QR kodun süresi dolmuş veya geçersiz!")
 
-    emp = db.query(Employee).filter(Employee.id == data.employee_id).first()
+    emp = db.query(Employee).filter(Employee.id == data.employee_id, Employee.company_id == company.id).first()
     if not emp:
-        raise HTTPException(status_code=404, detail="Personel bulunamadı.")
+        raise HTTPException(status_code=404, detail="Bu şirkete ait personel bulunamadı.")
 
-    # 1. Cihaz Kilidi Kontrolü
+    # 1. Cihaz Kilidi
     if data.device_id:
         if emp.device_id and emp.device_id != data.device_id:
             raise HTTPException(
@@ -158,18 +295,18 @@ def scan_qr(data: ScanRequest, db: Session = Depends(get_db)):
             emp.device_id = data.device_id
             db.commit()
 
-    # 2. Konum (GPS Geofencing) Kontrolü
+    # 2. Konum (GPS Geofencing) - Şirketin kendi koordinatına göre
     if data.lat is not None and data.lng is not None:
-        distance = calculate_distance(OFFICE_LAT, OFFICE_LNG, data.lat, data.lng)
-        if distance > MAX_DISTANCE_METERS:
+        distance = calculate_distance(company.office_lat, company.office_lng, data.lat, data.lng)
+        if distance > company.max_distance_meters:
             raise HTTPException(
                 status_code=403,
-                detail=f"İş yeri dışındasınız! (Mesafe: {int(distance)}m / Limit: {MAX_DISTANCE_METERS}m)"
+                detail=f"İş yeri dışındasınız! (Mesafe: {int(distance)}m / Limit: {company.max_distance_meters}m)"
             )
 
     last_log = (
         db.query(Attendance)
-        .filter(Attendance.employee_id == emp.id)
+        .filter(Attendance.employee_id == emp.id, Attendance.company_id == company.id)
         .order_by(Attendance.timestamp.desc())
         .first()
     )
@@ -178,7 +315,6 @@ def scan_qr(data: ScanRequest, db: Session = Depends(get_db)):
     now_dt = datetime.now()
     status = "Zamanında"
 
-    # Girişte vardiya geç kalma kontrolü
     if action == "IN" and emp.shift:
         try:
             sh, sm = map(int, emp.shift.start_time.split(":"))
@@ -189,12 +325,13 @@ def scan_qr(data: ScanRequest, db: Session = Depends(get_db)):
         except Exception:
             pass
 
-    record = Attendance(employee_id=emp.id, action=action, timestamp=now_dt, status=status)
+    record = Attendance(company_id=company.id, employee_id=emp.id, action=action, timestamp=now_dt, status=status)
     db.add(record)
     db.commit()
     db.refresh(record)
 
     return {
+        "company": company.name,
         "employee": emp.full_name,
         "action": "Giriş" if action == "IN" else "Çıkış",
         "time": record.timestamp.strftime("%H:%M:%S"),
@@ -202,9 +339,14 @@ def scan_qr(data: ScanRequest, db: Session = Depends(get_db)):
     }
 
 @app.get("/attendance/today")
-def today_attendance(db: Session = Depends(get_db)):
+def today_attendance(company: Company = Depends(get_current_company), db: Session = Depends(get_db)):
     today = datetime.now().date()
-    logs = db.query(Attendance).order_by(Attendance.timestamp.desc()).all()
+    logs = (
+        db.query(Attendance)
+        .filter(Attendance.company_id == company.id)
+        .order_by(Attendance.timestamp.desc())
+        .all()
+    )
     return [
         {
             "id": l.id,
@@ -217,9 +359,10 @@ def today_attendance(db: Session = Depends(get_db)):
     ]
 
 @app.get("/export/excel")
-def export_excel(db: Session = Depends(get_db)):
+def export_excel(company: Company = Depends(get_current_company), db: Session = Depends(get_db)):
     logs = (
         db.query(Attendance)
+        .filter(Attendance.company_id == company.id)
         .order_by(Attendance.timestamp.desc())
         .all()
     )
@@ -257,7 +400,7 @@ def export_excel(db: Session = Depends(get_db)):
     wb.save(stream)
     stream.seek(0)
 
-    filename = f"ShiftX_Puantaj_{datetime.now().strftime('%Y_%m')}.xlsx"
+    filename = f"ShiftX_{company.name.replace(' ', '_')}_Puantaj_{datetime.now().strftime('%Y_%m')}.xlsx"
     return StreamingResponse(
         stream,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
