@@ -28,8 +28,13 @@ const API_URL = import.meta.env.VITE_API_URL || "https://shiftx-backend-exe0.onr
 function App() {
   const urlParams = new URLSearchParams(window.location.search);
   const isAdminPanel = urlParams.get("admin") === "true";
+  const isPortal = urlParams.get("portal") === "true";
   const scanTokenFromUrl = urlParams.get("scan");
   const companyIdFromUrl = urlParams.get("company");
+
+  const [portalKey, setPortalKey] = useState(localStorage.getItem("shiftx_portal_key") || "");
+  const [portalData, setPortalData] = useState(null);
+  const [portalLoading, setPortalLoading] = useState(false);
 
   const [authLicenseKey, setAuthLicenseKey] = useState("");
   const [adminKey, setAdminKey] = useState(localStorage.getItem("shiftx_super_key") || "");
@@ -168,7 +173,7 @@ function App() {
   };
 
   useEffect(() => {
-    if (!authToken || scanTokenFromUrl || isAdminPanel) return;
+    if (!authToken || scanTokenFromUrl || isAdminPanel || isPortal) return;
     fetchCompanyProfile();
     fetchQR();
     fetchLogs();
@@ -243,6 +248,31 @@ function App() {
       }
     } catch {
       showToast("Sunucuya bağlanılamadı.", "error");
+    }
+  };
+
+  const handlePortalLogin = async (e, overrideKey = null) => {
+    if (e) e.preventDefault();
+    const keyToUse = (overrideKey ?? portalKey).trim().toUpperCase();
+    if (!keyToUse) return;
+    setPortalLoading(true);
+    try {
+      const res = await fetch(`${API_URL}/company/portal`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ license_key: keyToUse }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.detail || "Kod geçersiz!", "error");
+      } else {
+        setPortalData(data);
+        localStorage.setItem("shiftx_portal_key", keyToUse);
+      }
+    } catch {
+      showToast("Sunucuya bağlanılamadı.", "error");
+    } finally {
+      setPortalLoading(false);
     }
   };
 
@@ -486,6 +516,144 @@ function App() {
     fontSize: "14px",
     outline: "none",
   };
+
+  // 0.5) ŞİRKET İSTATİSTİK & RAPOR PORTALI (/?portal=true)
+  if (isPortal) {
+    return (
+      <div style={{ minHeight: "100vh", padding: "28px 20px", display: "flex", justifyContent: "center" }}>
+        {toast && (
+          <div className="glass-card" style={{ position: "fixed", bottom: "20px", right: "20px", padding: "14px 20px", zIndex: 1000, borderColor: toast.type === "error" ? "var(--danger)" : "var(--accent)", fontSize: "14px", fontWeight: 600 }}>
+            {toast.msg}
+          </div>
+        )}
+        <div style={{ width: "100%", maxWidth: portalData?.registered ? "980px" : "460px" }}>
+          {!portalData ? (
+            <div className="glass-card" style={{ padding: "36px 28px", marginTop: "12vh" }}>
+              <h1 style={{ fontSize: "24px", fontWeight: 800, marginBottom: "6px", textAlign: "center" }}>
+                Shift<span style={{ color: "var(--accent)" }}>X</span> Şirket Rapor Paneli
+              </h1>
+              <p style={{ fontSize: "13px", color: "var(--text-muted)", marginBottom: "22px", textAlign: "center" }}>
+                Şirketinize verilen lisans koduyla giriş yapıp tüm giriş-çıkış ve istatistikleri görüntüleyin.
+              </p>
+              <form onSubmit={handlePortalLogin} style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+                <input
+                  type="text"
+                  placeholder="Şirket Kodu (ör. SHIFTX-YILD-XXXX-XXXX)"
+                  value={portalKey}
+                  onChange={(e) => setPortalKey(e.target.value)}
+                  required
+                  style={{ ...inputStyle, fontFamily: "'JetBrains Mono', monospace", textTransform: "uppercase", textAlign: "center" }}
+                />
+                <button
+                  type="submit"
+                  disabled={portalLoading}
+                  className="icon-btn"
+                  style={{ justifyContent: "center", background: "var(--accent)", color: "#fff", borderColor: "var(--accent)", padding: "13px", fontSize: "15px" }}
+                >
+                  {portalLoading ? "Yükleniyor..." : "Rapor Paneline Gir"}
+                </button>
+                <a
+                  href="/"
+                  style={{ textAlign: "center", fontSize: "12px", color: "var(--text-muted)", marginTop: "8px", textDecoration: "none" }}
+                >
+                  ← QR Terminal Girişine Dön
+                </a>
+              </form>
+            </div>
+          ) : !portalData.registered ? (
+            <div className="glass-card" style={{ padding: "32px", marginTop: "12vh", textAlign: "center" }}>
+              <h2 style={{ fontSize: "20px", fontWeight: 800, marginBottom: "8px" }}>{portalData.target_company_name}</h2>
+              <p style={{ color: "var(--text-muted)", fontSize: "14px", marginBottom: "18px" }}>{portalData.message}</p>
+              <button onClick={() => setPortalData(null)} className="icon-btn" style={{ margin: "0 auto" }}>
+                Geri Dön
+              </button>
+            </div>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
+              <div className="glass-card" style={{ padding: "20px 24px", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
+                <div>
+                  <h1 style={{ fontSize: "22px", fontWeight: 800 }}>{portalData.company.name} — İstatistik Paneli</h1>
+                  <div style={{ fontSize: "12px", color: "var(--text-muted)", marginTop: "4px", fontFamily: "'JetBrains Mono', monospace" }}>
+                    Kod: {portalData.company.license_key} • Paket: {portalData.company.plan_name}
+                  </div>
+                </div>
+                <div style={{ display: "flex", gap: "8px" }}>
+                  <button onClick={() => handlePortalLogin(null, portalData.company.license_key)} className="icon-btn">
+                    Yenile
+                  </button>
+                  <button
+                    onClick={() => { setPortalData(null); localStorage.removeItem("shiftx_portal_key"); setPortalKey(""); }}
+                    className="icon-btn"
+                    style={{ color: "var(--danger)" }}
+                  >
+                    <LogOut size={15} /> Çıkış
+                  </button>
+                </div>
+              </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "14px" }}>
+                <div className="glass-card" style={{ padding: "18px" }}>
+                  <div style={{ fontSize: "12px", color: "var(--text-muted)", fontWeight: 600 }}>Toplam Personel</div>
+                  <div style={{ fontSize: "28px", fontWeight: 800, marginTop: "6px" }}>{portalData.stats.total_employees}</div>
+                </div>
+                <div className="glass-card" style={{ padding: "18px" }}>
+                  <div style={{ fontSize: "12px", color: "var(--text-muted)", fontWeight: 600 }}>Bugünkü Hareket</div>
+                  <div style={{ fontSize: "28px", fontWeight: 800, marginTop: "6px", color: "#38bdf8" }}>{portalData.stats.today_logs}</div>
+                </div>
+                <div className="glass-card" style={{ padding: "18px" }}>
+                  <div style={{ fontSize: "12px", color: "var(--text-muted)", fontWeight: 600 }}>Toplam Giriş</div>
+                  <div style={{ fontSize: "28px", fontWeight: 800, marginTop: "6px", color: "var(--accent)" }}>{portalData.stats.total_in}</div>
+                </div>
+                <div className="glass-card" style={{ padding: "18px" }}>
+                  <div style={{ fontSize: "12px", color: "var(--text-muted)", fontWeight: 600 }}>Toplam Çıkış</div>
+                  <div style={{ fontSize: "28px", fontWeight: 800, marginTop: "6px", color: "#f59e0b" }}>{portalData.stats.total_out}</div>
+                </div>
+                <div className="glass-card" style={{ padding: "18px" }}>
+                  <div style={{ fontSize: "12px", color: "var(--text-muted)", fontWeight: 600 }}>Geç Kalma</div>
+                  <div style={{ fontSize: "28px", fontWeight: 800, marginTop: "6px", color: "var(--danger)" }}>{portalData.stats.late_count}</div>
+                </div>
+              </div>
+
+              <div className="glass-card" style={{ padding: "22px" }}>
+                <h2 style={{ fontSize: "17px", fontWeight: 700, marginBottom: "14px" }}>Personel Bazlı Özet ({portalData.employees.length})</h2>
+                <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                  {portalData.employees.map((e) => (
+                    <div key={e.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px 16px", borderRadius: "12px", background: "var(--item-bg)", border: "1px solid var(--card-border)", flexWrap: "wrap", gap: "8px" }}>
+                      <div>
+                        <span style={{ fontWeight: 700 }}>{e.full_name}</span>
+                        <span style={{ fontSize: "12px", color: "var(--text-muted)", marginLeft: "8px" }}>Vardiya: {e.shift_name}</span>
+                      </div>
+                      <div style={{ fontSize: "13px", fontFamily: "'JetBrains Mono', monospace", display: "flex", gap: "14px" }}>
+                        <span style={{ color: "var(--accent)" }}>Giriş: {e.total_in}</span>
+                        <span style={{ color: "#f59e0b" }}>Çıkış: {e.total_out}</span>
+                        <span style={{ color: "var(--danger)" }}>Geç: {e.late_count}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="glass-card" style={{ padding: "22px" }}>
+                <h2 style={{ fontSize: "17px", fontWeight: 700, marginBottom: "14px" }}>Tüm Giriş / Çıkış Geçmişi ({portalData.logs.length})</h2>
+                <div style={{ display: "flex", flexDirection: "column", gap: "8px", maxHeight: "420px", overflowY: "auto" }}>
+                  {portalData.logs.length === 0 && <p style={{ color: "var(--text-muted)", fontSize: "14px" }}>Henüz kayıt yok.</p>}
+                  {portalData.logs.map((l) => (
+                    <div key={l.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px 16px", borderRadius: "12px", background: "var(--item-bg)", border: "1px solid var(--card-border)", flexWrap: "wrap", gap: "8px" }}>
+                      <span style={{ fontWeight: 700 }}>{l.employee}</span>
+                      <span style={{ fontSize: "12px", color: l.status.includes("Geç") ? "var(--danger)" : "var(--accent)" }}>{l.status}</span>
+                      <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: "12px", color: "var(--text-muted)" }}>
+                        {l.action} • {l.date} {l.time}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   // 0) SÜPER YÖNETİCİ PANELİ (/?admin=true)
   if (isAdminPanel) {
@@ -781,6 +949,13 @@ function App() {
               {authLoading ? "İşleniyor..." : authMode === "login" ? "Panele Giriş Yap" : "Şirket Hesabı Oluştur"}
             </button>
           </form>
+
+          <a
+            href="/?portal=true"
+            style={{ display: "block", textAlign: "center", fontSize: "12px", color: "var(--accent)", marginTop: "16px", textDecoration: "none", fontWeight: 600 }}
+          >
+            Şirket Kodu ile Rapor Paneline Gir →
+          </a>
         </div>
       </div>
     );

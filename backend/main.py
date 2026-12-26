@@ -507,3 +507,88 @@ def export_excel(company: Company = Depends(get_current_company), db: Session = 
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": f"attachment; filename={filename}"},
     )
+
+    class PortalLoginRequest(BaseModel):
+    license_key: str
+
+@app.post("/company/portal")
+def company_portal(data: PortalLoginRequest, db: Session = Depends(get_db)):
+    key_str = data.license_key.strip().upper()
+    lic = db.query(LicenseKey).filter(LicenseKey.key == key_str).first()
+    if not lic:
+        raise HTTPException(status_code=404, detail="Bu koda ait bir şirket bulunamadı!")
+
+    company = None
+    if lic.used_by_company:
+        company = db.query(Company).filter(Company.name == lic.used_by_company).first()
+    if not company and lic.target_company_name:
+        company = db.query(Company).filter(Company.name == lic.target_company_name).first()
+
+    if not company:
+        return {
+            "registered": False,
+            "license_key": lic.key,
+            "target_company_name": lic.target_company_name or "Atanmamış",
+            "plan_name": lic.plan_name or "Standart",
+            "message": "Bu kod oluşturulmuş ancak şirket henüz panele kayıt olmamış.",
+        }
+
+    employees = db.query(Employee).filter(Employee.company_id == company.id).all()
+    logs = (
+        db.query(Attendance)
+        .filter(Attendance.company_id == company.id)
+        .order_by(Attendance.timestamp.desc())
+        .all()
+    )
+
+    today = datetime.now().date()
+    today_logs = [l for l in logs if l.timestamp.date() == today]
+    total_in = sum(1 for l in logs if l.action == "IN")
+    total_out = sum(1 for l in logs if l.action == "OUT")
+    late_count = sum(1 for l in logs if "Geç" in (l.status or ""))
+    ontime_count = sum(1 for l in logs if l.action == "IN" and "Geç" not in (l.status or ""))
+
+    emp_stats = []
+    for e in employees:
+        e_logs = [l for l in logs if l.employee_id == e.id]
+        emp_stats.append({
+            "id": e.id,
+            "full_name": e.full_name,
+            "shift_name": e.shift.name if e.shift else "Atanmadı",
+            "total_in": sum(1 for l in e_logs if l.action == "IN"),
+            "total_out": sum(1 for l in e_logs if l.action == "OUT"),
+            "late_count": sum(1 for l in e_logs if "Geç" in (l.status or "")),
+            "last_seen": e_logs[0].timestamp.strftime("%d.%m.%Y %H:%M") if e_logs else "Yok",
+        })
+
+    return {
+        "registered": True,
+        "company": {
+            "id": company.id,
+            "name": company.name,
+            "email": company.email,
+            "plan_name": lic.plan_name or "Standart",
+            "license_key": lic.key,
+        },
+        "stats": {
+            "total_employees": len(employees),
+            "total_logs": len(logs),
+            "today_logs": len(today_logs),
+            "total_in": total_in,
+            "total_out": total_out,
+            "late_count": late_count,
+            "ontime_count": ontime_count,
+        },
+        "employees": emp_stats,
+        "logs": [
+            {
+                "id": l.id,
+                "employee": l.employee.full_name,
+                "action": "Giriş" if l.action == "IN" else "Çıkış",
+                "date": l.timestamp.strftime("%d.%m.%Y"),
+                "time": l.timestamp.strftime("%H:%M:%S"),
+                "status": l.status or "Zamanında",
+            }
+            for l in logs
+        ],
+    }
