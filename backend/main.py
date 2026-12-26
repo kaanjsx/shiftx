@@ -508,8 +508,11 @@ def export_excel(company: Company = Depends(get_current_company), db: Session = 
         headers={"Content-Disposition": f"attachment; filename={filename}"},
     )
 
-    class PortalLoginRequest(BaseModel):
+class PortalLoginRequest(BaseModel):
     license_key: str
+
+@app.post("/company/portal")
+def company_portal(data: PortalLoginRequest, db: Session = Depends(get_db)):
 
 @app.post("/company/portal")
 def company_portal(data: PortalLoginRequest, db: Session = Depends(get_db)):
