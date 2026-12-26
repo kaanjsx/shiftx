@@ -62,10 +62,6 @@ function App() {
 
   const [authToken, setAuthToken] = useState(localStorage.getItem("shiftx_token") || "");
   const [company, setCompany] = useState(null);
-  const [authMode, setAuthMode] = useState("login"); // login | register
-  const [authName, setAuthName] = useState("");
-  const [authEmail, setAuthEmail] = useState("");
-  const [authPassword, setAuthPassword] = useState("");
   const [authLoading, setAuthLoading] = useState(false);
 
   const [tab, setTab] = useState("qr");
@@ -207,30 +203,21 @@ function App() {
     e.preventDefault();
     setAuthLoading(true);
     try {
-      const endpoint = authMode === "login" ? "/auth/login" : "/auth/register";
-      const body =
-        authMode === "login"
-          ? { email: authEmail, password: authPassword }
-          : {
-              company_name: authName,
-              email: authEmail,
-              password: authPassword,
-              license_key: authLicenseKey.trim().toUpperCase(),
-            };
-
-      const res = await fetch(`${API_URL}${endpoint}`, {
+      const res = await fetch(`${API_URL}/auth/terminal`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
+        body: JSON.stringify({
+          license_key: authLicenseKey.trim().toUpperCase(),
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
-        showToast(data.detail || "İşlem başarısız", "error");
+        showToast(data.detail || "Lisans kodu geçersiz!", "error");
       } else {
         localStorage.setItem("shiftx_token", data.token);
         setAuthToken(data.token);
         setCompany(data.company);
-        showToast(authMode === "login" ? "Hoş geldiniz!" : "Şirketiniz oluşturuldu!");
+        showToast(`${data.company.name} terminali başlatıldı!`);
       }
     } catch {
       showToast("Sunucuya bağlanılamadı.", "error");
@@ -806,7 +793,7 @@ function App() {
                 </div>
               )}
 
-          {portalTab === "overview" && (
+              {portalTab === "overview" && (
                 <>
                   <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "14px" }}>
                     <div className="glass-card" style={{ padding: "18px" }}>
@@ -1149,7 +1136,7 @@ function App() {
     );
   }
 
-  // 2) GİRİŞ / KAYIT EKRANI (Token yoksa)
+  // 2) TEK KODLA QR TERMİNALİ GİRİŞİ (Token yoksa)
   if (!authToken) {
     return (
       <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "20px" }}>
@@ -1160,7 +1147,7 @@ function App() {
           </div>
         )}
         <div className="glass-card" style={{ width: "100%", maxWidth: "420px", padding: "36px 28px" }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "12px", marginBottom: "24px" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "12px", marginBottom: "20px" }}>
             <div style={{ width: "48px", height: "48px", borderRadius: "14px", background: "linear-gradient(135deg, #10b981 0%, #059669 100%)", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 0 24px rgba(16, 185, 129, 0.4)" }}>
               <ShieldCheck size={26} color="#fff" />
             </div>
@@ -1168,78 +1155,37 @@ function App() {
               <div style={{ fontSize: "26px", fontWeight: 800, letterSpacing: "-0.5px" }}>
                 Shift<span style={{ color: "var(--accent)" }}>X</span>
               </div>
-              <div style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: 600 }}>MULTI-TENANT SAAS</div>
+              <div style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: 600 }}>QR TERMİNAL GİRİŞİ</div>
             </div>
           </div>
 
-          <div style={{ display: "flex", gap: "8px", marginBottom: "20px", background: "var(--item-bg)", padding: "4px", borderRadius: "12px" }}>
-            <button
-              type="button"
-              onClick={() => setAuthMode("login")}
-              style={{ flex: 1, padding: "10px", borderRadius: "10px", border: "none", fontWeight: 700, cursor: "pointer", background: authMode === "login" ? "var(--accent)" : "transparent", color: authMode === "login" ? "#fff" : "var(--text-muted)" }}
-            >
-              Giriş Yap
-            </button>
-            <button
-              type="button"
-              onClick={() => setAuthMode("register")}
-              style={{ flex: 1, padding: "10px", borderRadius: "10px", border: "none", fontWeight: 700, cursor: "pointer", background: authMode === "register" ? "var(--accent)" : "transparent", color: authMode === "register" ? "#fff" : "var(--text-muted)" }}
-            >
-              Kayıt Ol
-            </button>
-          </div>
+          <p style={{ fontSize: "13px", color: "var(--text-muted)", textAlign: "center", marginBottom: "20px" }}>
+            E-posta veya şifre gerekmez. Şirket lisans kodunuzu girip bu ekranı QR terminali olarak başlatın.
+          </p>
 
           <form onSubmit={handleAuthSubmit} style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-            {authMode === "register" && (
-              <>
-                <input
-                  type="text"
-                  placeholder="Şirket / İşletme Adı"
-                  value={authName}
-                  onChange={(e) => setAuthName(e.target.value)}
-                  required
-                  style={inputStyle}
-                />
-                <input
-                  type="text"
-                  placeholder="Lisans Anahtarı (ör. SHIFTX-A1B2-C3D4)"
-                  value={authLicenseKey}
-                  onChange={(e) => setAuthLicenseKey(e.target.value)}
-                  required
-                  style={{ ...inputStyle, fontFamily: "'JetBrains Mono', monospace", textTransform: "uppercase" }}
-                />
-              </>
-            )}
             <input
-              type="email"
-              placeholder="E-posta Adresi"
-              value={authEmail}
-              onChange={(e) => setAuthEmail(e.target.value)}
+              type="text"
+              placeholder="Lisans Kodu (ör. SHIFTX-YILD-XXXX-XXXX)"
+              value={authLicenseKey}
+              onChange={(e) => setAuthLicenseKey(e.target.value)}
               required
-              style={inputStyle}
-            />
-            <input
-              type="password"
-              placeholder="Şifre"
-              value={authPassword}
-              onChange={(e) => setAuthPassword(e.target.value)}
-              required
-              style={inputStyle}
+              style={{ ...inputStyle, fontFamily: "'JetBrains Mono', monospace", textTransform: "uppercase", textAlign: "center", padding: "14px" }}
             />
             <button
               type="submit"
               disabled={authLoading}
-              style={{ marginTop: "6px", padding: "13px", borderRadius: "12px", border: "none", background: "linear-gradient(135deg, #10b981 0%, #059669 100%)", color: "#fff", fontSize: "15px", fontWeight: 700, cursor: "pointer" }}
+              style={{ marginTop: "6px", padding: "14px", borderRadius: "12px", border: "none", background: "linear-gradient(135deg, #10b981 0%, #059669 100%)", color: "#fff", fontSize: "15px", fontWeight: 700, cursor: "pointer" }}
             >
-              {authLoading ? "İşleniyor..." : authMode === "login" ? "Panele Giriş Yap" : "Şirket Hesabı Oluştur"}
+              {authLoading ? "Başlatılıyor..." : "QR Terminalini Başlat"}
             </button>
           </form>
 
           <a
             href="/?portal=true"
-            style={{ display: "block", textAlign: "center", fontSize: "12px", color: "var(--accent)", marginTop: "16px", textDecoration: "none", fontWeight: 600 }}
+            style={{ display: "block", textAlign: "center", fontSize: "12px", color: "var(--accent)", marginTop: "18px", textDecoration: "none", fontWeight: 600 }}
           >
-            Şirket Kodu ile Rapor Paneline Gir →
+            Şirket Yönetim & Rapor Paneline Gir →
           </a>
         </div>
       </div>
