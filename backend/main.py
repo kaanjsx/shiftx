@@ -97,6 +97,13 @@ class LicenseKeyCreate(BaseModel):
 class PortalLoginRequest(BaseModel):
     license_key: str
 
+class PortalSettingsUpdate(BaseModel):
+    license_key: str
+    name: Optional[str] = None
+    office_lat: Optional[float] = None
+    office_lng: Optional[float] = None
+    max_distance_meters: Optional[int] = None
+
 class CompanySettingsUpdate(BaseModel):
     name: Optional[str] = None
     office_lat: Optional[float] = None
@@ -343,6 +350,9 @@ def company_portal(data: PortalLoginRequest, db: Session = Depends(get_db)):
             "email": company.email,
             "plan_name": getattr(lic, "plan_name", None) or "Standart",
             "license_key": lic.key,
+            "office_lat": company.office_lat,
+            "office_lng": company.office_lng,
+            "max_distance_meters": company.max_distance_meters,
         },
         "stats": {
             "total_employees": len(employees),
@@ -365,6 +375,45 @@ def company_portal(data: PortalLoginRequest, db: Session = Depends(get_db)):
             }
             for l in logs
         ],
+    }
+
+@app.put("/company/portal/settings")
+def update_portal_settings(data: PortalSettingsUpdate, db: Session = Depends(get_db)):
+    key_str = data.license_key.strip().upper()
+    lic = db.query(LicenseKey).filter(LicenseKey.key == key_str).first()
+    if not lic:
+        raise HTTPException(status_code=404, detail="Geçersiz lisans kodu!")
+
+    company = None
+    if lic.used_by_company:
+        company = db.query(Company).filter(Company.name == lic.used_by_company).first()
+    if not company and getattr(lic, "target_company_name", None):
+        company = db.query(Company).filter(Company.name == lic.target_company_name).first()
+    if not company:
+        raise HTTPException(status_code=404, detail="Bu koda ait kayıtlı şirket bulunamadı!")
+
+    if data.name is not None and data.name.strip():
+        new_name = data.name.strip()
+        company.name = new_name
+        lic.used_by_company = new_name
+    if data.office_lat is not None:
+        company.office_lat = data.office_lat
+    if data.office_lng is not None:
+        company.office_lng = data.office_lng
+    if data.max_distance_meters is not None:
+        company.max_distance_meters = data.max_distance_meters
+
+    db.commit()
+    db.refresh(company)
+    return {
+        "ok": True,
+        "company": {
+            "id": company.id,
+            "name": company.name,
+            "office_lat": company.office_lat,
+            "office_lng": company.office_lng,
+            "max_distance_meters": company.max_distance_meters,
+        },
     }
 
 # --- Şirkete Özel QR ---
