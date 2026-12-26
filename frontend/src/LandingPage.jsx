@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   ShieldCheck,
   QrCode,
@@ -8,6 +8,7 @@ import {
   ArrowRight,
   BarChart3,
   Check,
+  X,
   Clock,
   Mail,
   Phone,
@@ -17,18 +18,32 @@ import {
   CheckCircle2,
   Layers,
   Activity,
+  ChevronDown,
+  Star,
+  Zap,
+  Lock,
 } from "lucide-react";
 
 export default function LandingPage({ onEnterTerminal, onEnterPortal }) {
   const [billing, setBilling] = useState("yearly"); // monthly | yearly
+  const [previewTab, setPreviewTab] = useState("overview"); // overview | qr | excel
+  const [demoTimer, setDemoTimer] = useState(27);
+  const [openFaq, setOpenFaq] = useState(0);
   const [contactSent, setContactSent] = useState(false);
-  const [form, setForm] = useState({ name: "", company: "", phone: "", message: "" });
+  const [form, setForm] = useState({ name: "", company: "", phone: "", count: "10-50", message: "" });
+
+  useEffect(() => {
+    const t = setInterval(() => {
+      setDemoTimer((prev) => (prev <= 1 ? 30 : prev - 1));
+    }, 1000);
+    return () => clearInterval(t);
+  }, []);
 
   const handleContact = (e) => {
     e.preventDefault();
     setContactSent(true);
-    setForm({ name: "", company: "", phone: "", message: "" });
-    setTimeout(() => setContactSent(false), 4500);
+    setForm({ name: "", company: "", phone: "", count: "10-50", message: "" });
+    setTimeout(() => setContactSent(false), 5000);
   };
 
   const scrollTo = (id) => {
@@ -81,13 +96,32 @@ export default function LandingPage({ onEnterTerminal, onEnterPortal }) {
     },
   ];
 
+  const faqs = [
+    {
+      q: "Personellerin telefonuna uygulama indirmesi gerekiyor mu?",
+      a: "Hayır. Personel yalnızca telefonunun kendi kamerasıyla ekrandaki QR kodu okutur. Açılan hafif web sayfasından saniyeler içinde giriş-çıkış onaylanır.",
+    },
+    {
+      q: "Bir personel QR'ın fotoğrafını çekip arkadaşına atabilir mi?",
+      a: "Mümkün değil. ShiftX üç katmanlı koruma kullanır: QR kod her 30 saniyede bir değişir, GPS konumu iş yeri sınırlarıyla karşılaştırılır ve her personel tek bir cihaza kilitlenir.",
+    },
+    {
+      q: "Kurulum ne kadar sürer? Cihaz almam gerekiyor mu?",
+      a: "Hiçbir kart okuyucu veya parmak izi cihazı almanıza gerek yok. Mevcut bir tablet, laptop veya monitörünüzü 2 dakikada QR terminale dönüştürebilirsiniz.",
+    },
+    {
+      q: "Excel raporlarını muhasebecimle doğrudan paylaşabilir miyim?",
+      a: "Evet. Tek tıkla tarih, personel adı, vardiya, giriş-çıkış saati ve geç kalma durumlarının renklendirilmiş olduğu düzenli .xlsx dosyası indirebilirsiniz.",
+    },
+  ];
+
   const inputStyle = {
     width: "100%",
     padding: "12px 14px",
     borderRadius: "12px",
-    border: "1px solid var(--card-border, rgba(255,255,255,0.12))",
-    background: "var(--item-bg, rgba(15,23,42,0.75))",
-    color: "var(--text, #f8fafc)",
+    border: "1px solid rgba(255,255,255,0.12)",
+    background: "rgba(15,23,42,0.75)",
+    color: "#f8fafc",
     fontSize: "14px",
     fontFamily: "inherit",
     outline: "none",
@@ -99,7 +133,7 @@ export default function LandingPage({ onEnterTerminal, onEnterPortal }) {
       style={{
         minHeight: "100vh",
         background:
-          "radial-gradient(circle at 12% 8%, rgba(56,189,248,0.14), transparent 38%), radial-gradient(circle at 88% 12%, rgba(16,185,129,0.14), transparent 38%), #0b1120",
+          "radial-gradient(circle at 10% 5%, rgba(56,189,248,0.14), transparent 36%), radial-gradient(circle at 90% 10%, rgba(16,185,129,0.14), transparent 36%), radial-gradient(circle at 50% 60%, rgba(99,102,241,0.08), transparent 45%), #0b1120",
         color: "#f8fafc",
         fontFamily: "inherit",
         overflowX: "hidden",
@@ -111,8 +145,8 @@ export default function LandingPage({ onEnterTerminal, onEnterPortal }) {
           position: "sticky",
           top: 0,
           zIndex: 50,
-          background: "rgba(11, 17, 32, 0.8)",
-          backdropFilter: "blur(16px)",
+          background: "rgba(11, 17, 32, 0.82)",
+          backdropFilter: "blur(18px)",
           borderBottom: "1px solid rgba(255,255,255,0.08)",
         }}
       >
@@ -148,36 +182,44 @@ export default function LandingPage({ onEnterTerminal, onEnterPortal }) {
                 Shift<span style={{ color: "#10b981" }}>X</span>
               </div>
               <div style={{ fontSize: "10px", color: "#94a3b8", fontWeight: 700, letterSpacing: "1px" }}>
-                KURUMSAL PDKS
+                ENTERPRISE PDKS
               </div>
             </div>
           </div>
 
-          <nav style={{ display: "flex", gap: "24px", fontSize: "14px", fontWeight: 600, color: "#cbd5e1" }}>
-            <button onClick={() => scrollTo("ozellikler")} style={{ background: "none", border: "none", cursor: "pointer", color: "inherit", font: "inherit" }}>
-              Özellikler
-            </button>
-            <button onClick={() => scrollTo("fiyatlar")} style={{ background: "none", border: "none", cursor: "pointer", color: "inherit", font: "inherit" }}>
-              Fiyatlar
-            </button>
-            <button onClick={() => scrollTo("iletisim")} style={{ background: "none", border: "none", cursor: "pointer", color: "inherit", font: "inherit" }}>
-              İletişim
-            </button>
+          <nav style={{ display: "flex", gap: "22px", fontSize: "13px", fontWeight: 600, color: "#cbd5e1", flexWrap: "wrap" }}>
+            {[
+              ["nasil-calisir", "Nasıl Çalışır?"],
+              ["ozellikler", "Özellikler"],
+              ["karsilastirma", "Karşılaştır"],
+              ["fiyatlar", "Fiyatlar"],
+              ["sss", "SSS"],
+              ["iletisim", "İletişim"],
+            ].map(([id, label]) => (
+              <button
+                key={id}
+                onClick={() => scrollTo(id)}
+                style={{ background: "none", border: "none", cursor: "pointer", color: "inherit", font: "inherit" }}
+              >
+                {label}
+              </button>
+            ))}
           </nav>
 
           <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            <button onClick={onEnterPortal} className="icon-btn" style={{ padding: "9px 16px" }}>
+            <button onClick={onEnterPortal} className="icon-btn" style={{ padding: "9px 15px", fontSize: "13px" }}>
               Rapor Paneli
             </button>
             <button
               onClick={onEnterTerminal}
               className="icon-btn"
               style={{
-                padding: "9px 18px",
+                padding: "9px 17px",
                 background: "linear-gradient(135deg, #10b981 0%, #059669 100%)",
                 color: "#fff",
                 borderColor: "transparent",
                 fontWeight: 700,
+                fontSize: "13px",
               }}
             >
               Terminal Aç
@@ -186,8 +228,8 @@ export default function LandingPage({ onEnterTerminal, onEnterPortal }) {
         </div>
       </header>
 
-      {/* HERO */}
-      <section style={{ maxWidth: "1200px", margin: "0 auto", padding: "72px 24px 64px" }}>
+      {/* HERO + İNTERAKTİF DEMO */}
+      <section style={{ maxWidth: "1200px", margin: "0 auto", padding: "76px 24px 68px" }}>
         <div
           style={{
             display: "grid",
@@ -212,15 +254,15 @@ export default function LandingPage({ onEnterTerminal, onEnterPortal }) {
                 marginBottom: "22px",
               }}
             >
-              <Sparkles size={14} /> Bulut Tabanlı PDKS & Puantaj Sistemi
+              <Sparkles size={14} /> Yeni Nesil Bulut PDKS & Puantaj Platformu
             </div>
 
             <h1
               style={{
-                fontSize: "clamp(34px, 5vw, 54px)",
+                fontSize: "clamp(34px, 5vw, 56px)",
                 fontWeight: 900,
-                lineHeight: 1.08,
-                letterSpacing: "-1.4px",
+                lineHeight: 1.06,
+                letterSpacing: "-1.5px",
                 marginBottom: "20px",
               }}
             >
@@ -232,15 +274,15 @@ export default function LandingPage({ onEnterTerminal, onEnterPortal }) {
                   WebkitTextFillColor: "transparent",
                 }}
               >
-                tek ekrandan
+                kusursuz ve hızlı
               </span>{" "}
               yönetin.
             </h1>
 
             <p style={{ fontSize: "16px", lineHeight: 1.65, color: "#94a3b8", marginBottom: "30px", maxWidth: "520px" }}>
-              Kart veya parmak izi cihazı almadan, mevcut tablet veya bilgisayarınızı 10 saniyede{" "}
-              <strong style={{ color: "#e2e8f0" }}>dinamik QR terminale</strong> dönüştürün. GPS
-              doğrulama, tek cihaz kilidi ve anlık Excel puantaj raporları elinizin altında.
+              Pahalı parmak izi makinelerine veda edin. Mevcut tablet veya bilgisayarınızı 10 saniyede{" "}
+              <strong style={{ color: "#e2e8f0" }}>dinamik QR terminale</strong> çevirin. GPS doğrulama,
+              tek cihaz kilidi ve anlık Excel puantaj tek ekranda.
             </p>
 
             <div style={{ display: "flex", gap: "12px", flexWrap: "wrap" }}>
@@ -250,7 +292,7 @@ export default function LandingPage({ onEnterTerminal, onEnterPortal }) {
                   display: "inline-flex",
                   alignItems: "center",
                   gap: "8px",
-                  padding: "13px 24px",
+                  padding: "14px 26px",
                   borderRadius: "12px",
                   background: "linear-gradient(135deg, #10b981 0%, #059669 100%)",
                   border: "none",
@@ -258,7 +300,7 @@ export default function LandingPage({ onEnterTerminal, onEnterPortal }) {
                   fontSize: "15px",
                   fontWeight: 700,
                   cursor: "pointer",
-                  boxShadow: "0 10px 26px rgba(16, 185, 129, 0.28)",
+                  boxShadow: "0 12px 30px rgba(16, 185, 129, 0.3)",
                 }}
               >
                 Paketleri İncele <ArrowRight size={18} />
@@ -266,7 +308,7 @@ export default function LandingPage({ onEnterTerminal, onEnterPortal }) {
               <button
                 onClick={onEnterTerminal}
                 className="icon-btn"
-                style={{ padding: "13px 22px", fontSize: "15px", borderRadius: "12px" }}
+                style={{ padding: "14px 22px", fontSize: "15px", borderRadius: "12px" }}
               >
                 <QrCode size={18} color="#38bdf8" /> QR Terminali Başlat
               </button>
@@ -285,89 +327,155 @@ export default function LandingPage({ onEnterTerminal, onEnterPortal }) {
             </div>
           </div>
 
-          {/* Sağ Panel Önizlemesi (İçerideki Glass Card stiliyle birebir) */}
+          {/* Sağ İnteraktif Önizleme Kartı */}
           <div
             className="glass-card"
             style={{
               padding: "24px",
-              borderRadius: "22px",
-              background: "rgba(15, 23, 42, 0.72)",
-              border: "1px solid rgba(255,255,255,0.1)",
-              boxShadow: "0 24px 60px rgba(0,0,0,0.4)",
+              borderRadius: "24px",
+              background: "rgba(15, 23, 42, 0.78)",
+              border: "1px solid rgba(255,255,255,0.12)",
+              boxShadow: "0 30px 70px rgba(0,0,0,0.45), 0 0 40px rgba(56,189,248,0.08)",
             }}
           >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "18px" }}>
-              <div>
-                <div style={{ fontSize: "11px", color: "#94a3b8", fontWeight: 600 }}>CANLI PANEL ÖNİZLEME</div>
-                <div style={{ fontSize: "18px", fontWeight: 800, marginTop: "2px" }}>Yıldız Teknoloji A.Ş.</div>
-              </div>
-              <span
-                style={{
-                  fontSize: "11px",
-                  fontWeight: 700,
-                  padding: "5px 12px",
-                  borderRadius: "999px",
-                  background: "rgba(16,185,129,0.14)",
-                  color: "#34d399",
-                  border: "1px solid rgba(16,185,129,0.3)",
-                }}
-              >
-                ● 42/45 Aktif
-              </span>
+            {/* Mini Sekmeler */}
+            <div style={{ display: "flex", gap: "6px", background: "rgba(255,255,255,0.05)", padding: "4px", borderRadius: "11px", marginBottom: "18px" }}>
+              {[
+                ["overview", "Özet & Grafik"],
+                ["qr", "Canlı QR"],
+                ["excel", "Excel Raporu"],
+              ].map(([key, label]) => (
+                <button
+                  key={key}
+                  onClick={() => setPreviewTab(key)}
+                  style={{
+                    flex: 1,
+                    padding: "8px 10px",
+                    borderRadius: "8px",
+                    border: "none",
+                    fontSize: "12px",
+                    fontWeight: 700,
+                    cursor: "pointer",
+                    background: previewTab === key ? "rgba(16,185,129,0.2)" : "transparent",
+                    color: previewTab === key ? "#34d399" : "#94a3b8",
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "10px", marginBottom: "18px" }}>
-              <div style={{ padding: "14px", borderRadius: "14px", background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.07)" }}>
-                <div style={{ fontSize: "11px", color: "#94a3b8" }}>Zamanında</div>
-                <div style={{ fontSize: "22px", fontWeight: 800, color: "#10b981", marginTop: "4px" }}>%94</div>
-              </div>
-              <div style={{ padding: "14px", borderRadius: "14px", background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.07)" }}>
-                <div style={{ fontSize: "11px", color: "#94a3b8" }}>Geç Kalan</div>
-                <div style={{ fontSize: "22px", fontWeight: 800, color: "#f59e0b", marginTop: "4px" }}>3</div>
-              </div>
-              <div style={{ padding: "14px", borderRadius: "14px", background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.07)" }}>
-                <div style={{ fontSize: "11px", color: "#94a3b8" }}>Çıkış</div>
-                <div style={{ fontSize: "22px", fontWeight: 800, color: "#38bdf8", marginTop: "4px" }}>18</div>
-              </div>
-            </div>
+            {previewTab === "overview" && (
+              <>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
+                  <div>
+                    <div style={{ fontSize: "11px", color: "#94a3b8", fontWeight: 600 }}>CANLI PANEL</div>
+                    <div style={{ fontSize: "18px", fontWeight: 800 }}>Yıldız Teknoloji A.Ş.</div>
+                  </div>
+                  <span style={{ fontSize: "11px", fontWeight: 700, padding: "5px 12px", borderRadius: "999px", background: "rgba(16,185,129,0.14)", color: "#34d399", border: "1px solid rgba(16,185,129,0.3)" }}>
+                    ● 42/45 Aktif
+                  </span>
+                </div>
 
-            {/* Grafik */}
-            <div style={{ padding: "16px", borderRadius: "16px", background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.07)", marginBottom: "16px" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px", color: "#cbd5e1", marginBottom: "14px" }}>
-                <span style={{ display: "flex", alignItems: "center", gap: "6px", fontWeight: 600 }}>
-                  <Activity size={14} color="#38bdf8" /> Haftalık Devamlılık
-                </span>
-                <span style={{ color: "#10b981", fontWeight: 700 }}>+4.2%</span>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "10px", marginBottom: "16px" }}>
+                  <div style={{ padding: "12px", borderRadius: "12px", background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.07)" }}>
+                    <div style={{ fontSize: "11px", color: "#94a3b8" }}>Zamanında</div>
+                    <div style={{ fontSize: "20px", fontWeight: 800, color: "#10b981", marginTop: "2px" }}>%94</div>
+                  </div>
+                  <div style={{ padding: "12px", borderRadius: "12px", background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.07)" }}>
+                    <div style={{ fontSize: "11px", color: "#94a3b8" }}>Geç Kalan</div>
+                    <div style={{ fontSize: "20px", fontWeight: 800, color: "#f59e0b", marginTop: "2px" }}>3</div>
+                  </div>
+                  <div style={{ padding: "12px", borderRadius: "12px", background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.07)" }}>
+                    <div style={{ fontSize: "11px", color: "#94a3b8" }}>Çıkış</div>
+                    <div style={{ fontSize: "20px", fontWeight: 800, color: "#38bdf8", marginTop: "2px" }}>18</div>
+                  </div>
+                </div>
+
+                <div style={{ padding: "14px", borderRadius: "14px", background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.07)", marginBottom: "14px" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px", color: "#cbd5e1", marginBottom: "12px" }}>
+                    <span style={{ display: "flex", alignItems: "center", gap: "6px", fontWeight: 600 }}>
+                      <Activity size={14} color="#38bdf8" /> Haftalık Devamlılık
+                    </span>
+                    <span style={{ color: "#10b981", fontWeight: 700 }}>+4.2%</span>
+                  </div>
+                  <div style={{ display: "flex", alignItems: "flex-end", gap: "10px", height: "90px" }}>
+                    {[
+                      { d: "Pzt", h: 78, c: "rgba(56,189,248,0.65)" },
+                      { d: "Sal", h: 90, c: "rgba(56,189,248,0.85)" },
+                      { d: "Çar", h: 82, c: "rgba(167,139,250,0.75)" },
+                      { d: "Per", h: 96, c: "linear-gradient(180deg,#34d399,#059669)" },
+                      { d: "Cum", h: 88, c: "rgba(56,189,248,0.8)" },
+                      { d: "Cmt", h: 72, c: "rgba(148,163,184,0.5)" },
+                    ].map((b, i) => (
+                      <div key={i} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: "5px", height: "100%", justifyContent: "flex-end" }}>
+                        <div style={{ width: "100%", height: `${b.h}%`, borderRadius: "6px 6px 2px 2px", background: b.c }} />
+                        <span style={{ fontSize: "10px", color: "#94a3b8" }}>{b.d}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "11px 14px", borderRadius: "12px", background: "rgba(16,185,129,0.08)", border: "1px solid rgba(16,185,129,0.22)" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                    <div style={{ width: "30px", height: "30px", borderRadius: "8px", background: "rgba(16,185,129,0.2)", color: "#34d399", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: "12px" }}>AY</div>
+                    <div>
+                      <div style={{ fontSize: "13px", fontWeight: 700 }}>Ahmet Yılmaz</div>
+                      <div style={{ fontSize: "11px", color: "#94a3b8" }}>Giriş onaylandı • GPS: 14m</div>
+                    </div>
+                  </div>
+                  <span style={{ fontSize: "12px", fontWeight: 700, color: "#34d399", fontFamily: "'JetBrains Mono', monospace" }}>08:57</span>
+                </div>
+              </>
+            )}
+
+            {previewTab === "qr" && (
+              <div style={{ textAlign: "center", padding: "16px 8px" }}>
+                <div style={{ fontSize: "12px", color: "#38bdf8", fontWeight: 700, marginBottom: "14px" }}>
+                  30 Saniyede Bir Yenilenen Dinamik QR
+                </div>
+                <div style={{ width: "160px", height: "160px", margin: "0 auto 18px", borderRadius: "18px", background: "#fff", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 0 32px rgba(16,185,129,0.25)" }}>
+                  <QrCode size={130} color="#0f172a" />
+                </div>
+                <div style={{ maxWidth: "240px", margin: "0 auto" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px", marginBottom: "6px", color: "#cbd5e1" }}>
+                    <span>Kod yenilenme</span>
+                    <span style={{ fontFamily: "'JetBrains Mono', monospace", color: demoTimer <= 6 ? "#f43f5e" : "#10b981", fontWeight: 700 }}>
+                      {demoTimer}s
+                    </span>
+                  </div>
+                  <div style={{ height: "6px", background: "rgba(255,255,255,0.1)", borderRadius: "999px", overflow: "hidden" }}>
+                    <div style={{ width: `${(demoTimer / 30) * 100}%`, height: "100%", background: demoTimer <= 6 ? "#f43f5e" : "#10b981", transition: "width 1s linear" }} />
+                  </div>
+                </div>
+                <div style={{ marginTop: "16px", display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "11px", color: "#94a3b8" }}>
+                  <Lock size={13} color="#10b981" /> TOTP Şifreleme + GPS Doğrulama Aktif
+                </div>
               </div>
-              <div style={{ display: "flex", alignItems: "flex-end", gap: "10px", height: "90px" }}>
+            )}
+
+            {previewTab === "excel" && (
+              <div style={{ display: "flex", flexDirection: "column", gap: "10px", padding: "8px 0" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
+                  <span style={{ fontSize: "13px", fontWeight: 700, display: "flex", alignItems: "center", gap: "6px" }}>
+                    <FileSpreadsheet size={16} color="#10b981" /> ShiftX_Puantaj_2026.xlsx
+                  </span>
+                  <span style={{ fontSize: "11px", color: "#34d399", background: "rgba(16,185,129,0.12)", padding: "3px 8px", borderRadius: "6px" }}>Hazır</span>
+                </div>
                 {[
-                  { d: "Pzt", h: 78, c: "rgba(56,189,248,0.65)" },
-                  { d: "Sal", h: 90, c: "rgba(56,189,248,0.85)" },
-                  { d: "Çar", h: 82, c: "rgba(167,139,250,0.75)" },
-                  { d: "Per", h: 96, c: "linear-gradient(180deg,#34d399,#059669)" },
-                  { d: "Cum", h: 88, c: "rgba(56,189,248,0.8)" },
-                  { d: "Cmt", h: 72, c: "rgba(148,163,184,0.5)" },
-                ].map((b, i) => (
-                  <div key={i} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: "6px", height: "100%", justifyContent: "flex-end" }}>
-                    <div style={{ width: "100%", height: `${b.h}%`, borderRadius: "6px 6px 2px 2px", background: b.c }} />
-                    <span style={{ fontSize: "10px", color: "#94a3b8" }}>{b.d}</span>
+                  { name: "Ahmet Yılmaz", time: "08:57 - 18:04", status: "Zamanında", color: "#34d399" },
+                  { name: "Elif Demir", time: "09:16 - 18:10", status: "16 dk Geç", color: "#fb7185" },
+                  { name: "Mehmet Kaya", time: "08:52 - 18:00", status: "Zamanında", color: "#34d399" },
+                  { name: "Zeynep Aydın", time: "08:59 - 18:05", status: "Zamanında", color: "#34d399" },
+                ].map((r, i) => (
+                  <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "11px 12px", borderRadius: "10px", background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.07)", fontSize: "12px" }}>
+                    <span style={{ fontWeight: 700 }}>{r.name}</span>
+                    <span style={{ color: "#94a3b8", fontFamily: "'JetBrains Mono', monospace" }}>{r.time}</span>
+                    <span style={{ color: r.color, fontWeight: 700 }}>{r.status}</span>
                   </div>
                 ))}
               </div>
-            </div>
-
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px 14px", borderRadius: "12px", background: "rgba(16,185,129,0.08)", border: "1px solid rgba(16,185,129,0.22)" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                <div style={{ width: "32px", height: "32px", borderRadius: "9px", background: "rgba(16,185,129,0.2)", color: "#34d399", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: "12px" }}>
-                  AY
-                </div>
-                <div>
-                  <div style={{ fontSize: "13px", fontWeight: 700 }}>Ahmet Yılmaz</div>
-                  <div style={{ fontSize: "11px", color: "#94a3b8" }}>Giriş onaylandı • GPS: 14m</div>
-                </div>
-              </div>
-              <span style={{ fontSize: "12px", fontWeight: 700, color: "#34d399", fontFamily: "'JetBrains Mono', monospace" }}>08:57</span>
-            </div>
+            )}
           </div>
         </div>
       </section>
@@ -389,8 +497,36 @@ export default function LandingPage({ onEnterTerminal, onEnterPortal }) {
         </div>
       </section>
 
+      {/* NASIL ÇALIŞIR */}
+      <section id="nasil-calisir" style={{ maxWidth: "1200px", margin: "0 auto", padding: "80px 24px 30px" }}>
+        <div style={{ textAlign: "center", maxWidth: "600px", margin: "0 auto 48px" }}>
+          <h2 style={{ fontSize: "clamp(26px, 3.5vw, 36px)", fontWeight: 800, letterSpacing: "-0.8px" }}>
+            <span style={{ color: "#10b981" }}>3 adımda</span> hemen başlayın
+          </h2>
+          <p style={{ color: "#94a3b8", fontSize: "15px", marginTop: "8px" }}>
+            Teknik bilgi veya montaj ekibi gerekmez.
+          </p>
+        </div>
+
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "20px" }}>
+          {[
+            { step: "01", title: "Lisans Kodunuzu Girin", desc: "Şirketinize özel üretilen lisans kodunu girip tablet veya bilgisayarınızda QR terminalini başlatın." },
+            { step: "02", title: "Personel Kamerasıyla Okutsun", desc: "Uygulama indirmeden, telefon kamerasıyla 30 saniyelik dinamik QR kodu okutup giriş-çıkış yapsın." },
+            { step: "03", title: "Raporu Tek Tıkla İndirin", desc: "Ay sonunda tüm mesai, geç kalma ve puantaj dökümünü düzenli Excel dosyası olarak dışa aktarın." },
+          ].map((item, i) => (
+            <div key={i} className="glass-card" style={{ padding: "26px", borderRadius: "20px", background: "rgba(15,23,42,0.6)", border: "1px solid rgba(255,255,255,0.08)", position: "relative" }}>
+              <div style={{ fontSize: "34px", fontWeight: 900, color: "rgba(56,189,248,0.22)", fontFamily: "'JetBrains Mono', monospace", marginBottom: "10px" }}>
+                {item.step}
+              </div>
+              <h3 style={{ fontSize: "18px", fontWeight: 700, marginBottom: "8px" }}>{item.title}</h3>
+              <p style={{ fontSize: "13px", color: "#94a3b8", lineHeight: 1.6 }}>{item.desc}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
       {/* ÖZELLİKLER */}
-      <section id="ozellikler" style={{ maxWidth: "1200px", margin: "0 auto", padding: "80px 24px" }}>
+      <section id="ozellikler" style={{ maxWidth: "1200px", margin: "0 auto", padding: "76px 24px" }}>
         <div style={{ textAlign: "center", maxWidth: "600px", margin: "0 auto 48px" }}>
           <h2 style={{ fontSize: "clamp(26px, 3.5vw, 36px)", fontWeight: 800, letterSpacing: "-0.8px" }}>
             İhtiyacınız olan her şey <span style={{ color: "#38bdf8" }}>tek panelde</span>
@@ -415,6 +551,40 @@ export default function LandingPage({ onEnterTerminal, onEnterPortal }) {
               </div>
               <h3 style={{ fontSize: "17px", fontWeight: 700, marginBottom: "8px" }}>{f.title}</h3>
               <p style={{ fontSize: "13px", color: "#94a3b8", lineHeight: 1.6 }}>{f.desc}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* KARŞILAŞTIRMA TABLOSU */}
+      <section id="karsilastirma" style={{ maxWidth: "960px", margin: "0 auto", padding: "30px 24px 80px" }}>
+        <div style={{ textAlign: "center", marginBottom: "36px" }}>
+          <h2 style={{ fontSize: "clamp(24px, 3.2vw, 34px)", fontWeight: 800 }}>
+            Klasik Cihazlar vs <span style={{ color: "#10b981" }}>ShiftX</span>
+          </h2>
+        </div>
+
+        <div className="glass-card" style={{ borderRadius: "20px", overflow: "hidden", background: "rgba(15,23,42,0.65)", border: "1px solid rgba(255,255,255,0.08)" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "1.6fr 1fr 1fr", padding: "16px 20px", background: "rgba(255,255,255,0.04)", fontWeight: 700, fontSize: "13px" }}>
+            <span>Özellik</span>
+            <span style={{ textAlign: "center", color: "#94a3b8" }}>Parmak İzi / Kartlı</span>
+            <span style={{ textAlign: "center", color: "#10b981" }}>ShiftX Bulut</span>
+          </div>
+          {[
+            ["İlk Cihaz & Montaj Maliyeti", "15.000₺ – 45.000₺", "0₺"],
+            ["Kayıp Kart / Hijyen Sorunu", "Var", "Yok"],
+            ["Fotoğraf / Arkadaş Yerine Okutma", "Mümkün (Kart)", "Engelli (3 Katman)"],
+            ["Uzaktan Canlı Rapor & Excel", "Ek Yazılım Gerekir", "Dahil & Tek Tık"],
+            ["Yeni Şubeye Kurulum Süresi", "Günler / Haftalar", "2 Dakika"],
+          ].map(([label, oldWay, newWay], i) => (
+            <div key={i} style={{ display: "grid", gridTemplateColumns: "1.6fr 1fr 1fr", padding: "15px 20px", borderTop: "1px solid rgba(255,255,255,0.06)", fontSize: "13px", alignItems: "center" }}>
+              <span style={{ fontWeight: 600, color: "#e2e8f0" }}>{label}</span>
+              <span style={{ textAlign: "center", color: "#94a3b8", display: "flex", alignItems: "center", justifyContent: "center", gap: "5px" }}>
+                <X size={14} color="#f43f5e" /> {oldWay}
+              </span>
+              <span style={{ textAlign: "center", color: "#34d399", fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center", gap: "5px" }}>
+                <Check size={15} color="#10b981" /> {newWay}
+              </span>
             </div>
           ))}
         </div>
@@ -458,7 +628,7 @@ export default function LandingPage({ onEnterTerminal, onEnterPortal }) {
                   style={{
                     padding: "30px 26px",
                     borderRadius: "20px",
-                    background: isPop ? "linear-gradient(180deg, rgba(16,185,129,0.12) 0%, rgba(15,23,42,0.85) 100%)" : "rgba(15,23,42,0.65)",
+                    background: isPop ? "linear-gradient(180deg, rgba(16,185,129,0.12) 0%, rgba(15,23,42,0.88) 100%)" : "rgba(15,23,42,0.65)",
                     border: isPop ? "1px solid rgba(16,185,129,0.45)" : "1px solid rgba(255,255,255,0.08)",
                     position: "relative",
                     display: "flex",
@@ -508,10 +678,70 @@ export default function LandingPage({ onEnterTerminal, onEnterPortal }) {
         </div>
       </section>
 
+      {/* MÜŞTERİ YORUMLARI */}
+      <section style={{ maxWidth: "1200px", margin: "0 auto", padding: "76px 24px 24px" }}>
+        <div style={{ textAlign: "center", marginBottom: "40px" }}>
+          <h2 style={{ fontSize: "clamp(24px, 3.2vw, 34px)", fontWeight: 800 }}>
+            İşletmeler <span style={{ color: "#38bdf8" }}>ShiftX</span> hakkında ne diyor?
+          </h2>
+        </div>
+
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "18px" }}>
+          {[
+            { name: "Burak Aydın", role: "Kafe Zinciri Yöneticisi • 3 Şube", text: "Eskiden vardiyaları WhatsApp'tan takip ediyorduk. Şimdi her şubenin tableti terminal oldu, ay sonu tek tıkla Excel alıyorum." },
+            { name: "Selin Karahan", role: "İK Müdürü • Teknoloji Ofisi", text: "GPS doğrulama ve cihaz kilidi sayesinde sıfır hile. Kurulumumuz gerçekten 5 dakikadan kısa sürdü." },
+            { name: "Mustafa Demir", role: "Atölye Sahibi • 28 Personel", text: "Parmak izi cihazına 25 bin lira verecektik, ShiftX ile hiç cihaz almadan çok daha modern bir sisteme geçtik." },
+          ].map((t, i) => (
+            <div key={i} className="glass-card" style={{ padding: "24px", borderRadius: "18px", background: "rgba(15,23,42,0.6)", border: "1px solid rgba(255,255,255,0.08)" }}>
+              <div style={{ display: "flex", gap: "4px", marginBottom: "12px" }}>
+                {[...Array(5)].map((_, s) => (
+                  <Star key={s} size={15} fill="#f59e0b" color="#f59e0b" />
+                ))}
+              </div>
+              <p style={{ fontSize: "13.5px", color: "#cbd5e1", lineHeight: 1.6, marginBottom: "16px" }}>"{t.text}"</p>
+              <div style={{ fontWeight: 700, fontSize: "14px" }}>{t.name}</div>
+              <div style={{ fontSize: "12px", color: "#94a3b8" }}>{t.role}</div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* SSS AKORDEON */}
+      <section id="sss" style={{ maxWidth: "820px", margin: "0 auto", padding: "76px 24px 30px" }}>
+        <div style={{ textAlign: "center", marginBottom: "36px" }}>
+          <h2 style={{ fontSize: "clamp(24px, 3.2vw, 34px)", fontWeight: 800 }}>Sıkça Sorulan Sorular</h2>
+        </div>
+
+        <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+          {faqs.map((item, i) => {
+            const isOpen = openFaq === i;
+            return (
+              <div key={i} className="glass-card" style={{ borderRadius: "16px", background: "rgba(15,23,42,0.6)", border: `1px solid ${isOpen ? "rgba(56,189,248,0.35)" : "rgba(255,255,255,0.08)"}`, overflow: "hidden" }}>
+                <button
+                  onClick={() => setOpenFaq(isOpen ? -1 : i)}
+                  style={{ width: "100%", padding: "18px 20px", display: "flex", justifyContent: "space-between", alignItems: "center", background: "none", border: "none", color: "#f8fafc", fontSize: "15px", fontWeight: 700, cursor: "pointer", textAlign: "left" }}
+                >
+                  <span>{item.q}</span>
+                  <ChevronDown size={18} color="#94a3b8" style={{ transform: isOpen ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.2s ease", flexShrink: 0 }} />
+                </button>
+                {isOpen && (
+                  <div style={{ padding: "0 20px 18px", fontSize: "14px", color: "#94a3b8", lineHeight: 1.65 }}>
+                    {item.a}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
       {/* İLETİŞİM */}
       <section id="iletisim" style={{ maxWidth: "1200px", margin: "0 auto", padding: "80px 24px" }}>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: "44px", alignItems: "start" }}>
           <div>
+            <div style={{ display: "inline-flex", alignItems: "center", gap: "6px", color: "#10b981", fontSize: "12px", fontWeight: 700, marginBottom: "10px" }}>
+              <Zap size={14} /> Hızlı Kurulum Garantisi
+            </div>
             <h2 style={{ fontSize: "clamp(26px, 3.5vw, 36px)", fontWeight: 800, letterSpacing: "-0.8px" }}>
               Şirketiniz için <span style={{ color: "#38bdf8" }}>lisans kodu</span> alın
             </h2>
@@ -556,10 +786,19 @@ export default function LandingPage({ onEnterTerminal, onEnterPortal }) {
                 Talebiniz alındı! Ekibimiz en kısa sürede sizinle iletişime geçecek.
               </div>
             )}
-            <input type="text" placeholder="Adınız Soyadınız" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} style={inputStyle} required />
-            <input type="text" placeholder="Şirket / İşletme Adı" value={form.company} onChange={(e) => setForm({ ...form, company: e.target.value })} style={inputStyle} required />
-            <input type="tel" placeholder="Telefon Numaranız" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} style={inputStyle} required />
-            <textarea rows={3} placeholder="Personel sayınız veya sormak istedikleriniz..." value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} style={{ ...inputStyle, resize: "vertical" }} />
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+              <input type="text" placeholder="Adınız Soyadınız" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} style={inputStyle} required />
+              <input type="tel" placeholder="Telefon" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} style={inputStyle} required />
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+              <input type="text" placeholder="Şirket / İşletme Adı" value={form.company} onChange={(e) => setForm({ ...form, company: e.target.value })} style={inputStyle} required />
+              <select value={form.count} onChange={(e) => setForm({ ...form, count: e.target.value })} style={inputStyle}>
+                <option value="1-10" style={{ color: "#000" }}>1–10 Personel</option>
+                <option value="10-50" style={{ color: "#000" }}>10–50 Personel</option>
+                <option value="50+" style={{ color: "#000" }}>50+ Personel</option>
+              </select>
+            </div>
+            <textarea rows={3} placeholder="Notunuz veya sormak istedikleriniz..." value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} style={{ ...inputStyle, resize: "vertical" }} />
             <button
               type="submit"
               style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "8px", padding: "13px", borderRadius: "12px", background: "linear-gradient(135deg, #10b981 0%, #059669 100%)", border: "none", color: "#fff", fontSize: "14px", fontWeight: 700, cursor: "pointer", marginTop: "4px" }}
