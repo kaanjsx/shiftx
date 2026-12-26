@@ -78,6 +78,19 @@ def get_current_company(authorization: Optional[str] = Header(None), db: Session
         raise HTTPException(status_code=401, detail="Şirket bulunamadı.")
     return company
 
+def _get_company_by_license(key_str: str, db: Session) -> Company:
+    lic = db.query(LicenseKey).filter(LicenseKey.key == key_str.strip().upper()).first()
+    if not lic:
+        raise HTTPException(status_code=404, detail="Geçersiz lisans kodu!")
+    company = None
+    if lic.used_by_company:
+        company = db.query(Company).filter(Company.name == lic.used_by_company).first()
+    if not company and getattr(lic, "target_company_name", None):
+        company = db.query(Company).filter(Company.name == lic.target_company_name).first()
+    if not company:
+        raise HTTPException(status_code=404, detail="Bu koda ait kayıtlı şirket bulunamadı!")
+    return company
+
 # --- Şemalar ---
 class RegisterRequest(BaseModel):
     company_name: str
@@ -103,6 +116,18 @@ class PortalSettingsUpdate(BaseModel):
     office_lat: Optional[float] = None
     office_lng: Optional[float] = None
     max_distance_meters: Optional[int] = None
+
+class PortalEmployeeCreate(BaseModel):
+    license_key: str
+    full_name: str
+    shift_id: Optional[int] = None
+
+class PortalShiftCreate(BaseModel):
+    license_key: str
+    name: str
+    start_time: str
+    end_time: str
+    tolerance_min: int = 10
 
 class CompanySettingsUpdate(BaseModel):
     name: Optional[str] = None
@@ -415,6 +440,98 @@ def update_portal_settings(data: PortalSettingsUpdate, db: Session = Depends(get
             "max_distance_meters": company.max_distance_meters,
         },
     }
+
+@app.get("/company/portal/export")
+def portal_export_excel(license_key: str, db: Session = Depends(get_db)):
+    company = _get_company_by_license(license_key, db)
+    logs = (
+        db.query(Attendance)
+        .filter(Attendance.company_id == company.id)
+        .order_by(Attendance.timestamp.desc())
+        .all()
+    )
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Puantaj Kayıtları"
+    headers = ["ID", "Personel", "İşlem", "Tarih", "Saat", "Durum"]
+    ws.append(headers)
+    header_fill = PatternFill(start_color="059669", end_color="059669", fill_type="solid")
+    header_font = Font(color="FFFFFF", bold=True)
+    for col_idx in range(1, len(headers) + 1):
+        cell = ws.cell(row=1, column=col_idx)
+        cell.fill = header_fill
+        cell.font = header_font
+        cell.alignment = Alignment(horizontal="center")
+    for l in logs:
+        ws.append([
+            l.id,
+            l.employee.full_name,
+            "Giriş" if l.action == "IN" else "Çıkış",
+            l.timestamp.strftime("%d.%m.%Y"),
+            l.timestamp.strftime("%H:%M:%S"),
+            l.status,
+        ])
+    for i, w in enumerate([8, 26, 12, 14, 12, 22], start=1):
+        ws.column_dimensions[chr(64 + i)].width = w
+    stream = BytesIO()
+    wb.save(stream)
+    stream.seek(0)
+    filename = f"ShiftX_{company.name.replace(' ', '_')}_Puantaj_{datetime.now().strftime('%Y_%m')}.xlsx"
+    return StreamingResponse(
+        stream,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )
+
+@app.post("/company/portal/employees")
+def portal_add_employee(data: PortalEmployeeCreate, db: Session = Depends(get_db)):
+    company = _get_company_by_license(data.license_key, db)
+    emp = Employee(company_id=company.id, full_name=data.full_name.strip(), shift_id=data.shift_id)
+    db.add(emp)
+    db.commit()
+    db.refresh(emp)
+    return {"id": emp.id, "full_name": emp.full_name, "shift_id": emp.shift_id}
+
+@app.delete("/company/portal/employees/{employee_id}")
+def portal_delete_employee(employee_id: int, license_key: str, db: Session = Depends(get_db)):
+    company = _get_company_by_license(license_key, db)
+    emp = db.query(Employee).filter(Employee.id == employee_id, Employee.company_id == company.id).first()
+    if not emp:
+        raise HTTPException(status_code=404, detail="Personel bulunamadı.")
+    db.query(Attendance).filter(Attendance.employee_id == employee_id, Attendance.company_id == company.id).delete()
+    db.delete(emp)
+    db.commit()
+    return {"ok": True}
+
+@app.get("/company/portal/shifts")
+def portal_list_shifts(license_key: str, db: Session = Depends(get_db)):
+    company = _get_company_by_license(license_key, db)
+    return db.query(Shift).filter(Shift.company_id == company.id).all()
+
+@app.post("/company/portal/shifts")
+def portal_add_shift(data: PortalShiftCreate, db: Session = Depends(get_db)):
+    company = _get_company_by_license(data.license_key, db)
+    shift = Shift(
+        company_id=company.id,
+        name=data.name.strip(),
+        start_time=data.start_time,
+        end_time=data.end_time,
+        tolerance_min=data.tolerance_min,
+    )
+    db.add(shift)
+    db.commit()
+    db.refresh(shift)
+    return shift
+
+@app.delete("/company/portal/shifts/{shift_id}")
+def portal_delete_shift(shift_id: int, license_key: str, db: Session = Depends(get_db)):
+    company = _get_company_by_license(license_key, db)
+    shift = db.query(Shift).filter(Shift.id == shift_id, Shift.company_id == company.id).first()
+    if not shift:
+        raise HTTPException(status_code=404, detail="Vardiya bulunamadı.")
+    db.delete(shift)
+    db.commit()
+    return {"ok": True}
 
 # --- Şirkete Özel QR ---
 @app.get("/qr/current")

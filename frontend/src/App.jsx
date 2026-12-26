@@ -806,7 +806,7 @@ function App() {
                 </div>
               )}
 
-              {portalTab === "overview" && (
+          {portalTab === "overview" && (
                 <>
                   <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "14px" }}>
                     <div className="glass-card" style={{ padding: "18px" }}>
@@ -829,6 +829,61 @@ function App() {
                       <div style={{ fontSize: "12px", color: "var(--text-muted)", fontWeight: 600 }}>Geç Kalma</div>
                       <div style={{ fontSize: "28px", fontWeight: 800, marginTop: "6px", color: "var(--danger)" }}>{portalData.stats.late_count}</div>
                     </div>
+                  </div>
+
+                  <div className="glass-card" style={{ padding: "22px" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px", flexWrap: "wrap", gap: "8px" }}>
+                      <h2 style={{ fontSize: "17px", fontWeight: 700 }}>Aylık Özet Grafik</h2>
+                      <div style={{ display: "flex", gap: "12px", fontSize: "12px", color: "var(--text-muted)" }}>
+                        <span style={{ display: "flex", alignItems: "center", gap: "5px" }}>
+                          <span style={{ width: "10px", height: "10px", borderRadius: "3px", background: "var(--accent)", display: "inline-block" }} /> Zamanında Giriş
+                        </span>
+                        <span style={{ display: "flex", alignItems: "center", gap: "5px" }}>
+                          <span style={{ width: "10px", height: "10px", borderRadius: "3px", background: "var(--danger)", display: "inline-block" }} /> Geç Kalma
+                        </span>
+                      </div>
+                    </div>
+
+                    {portalData.employees.length === 0 ? (
+                      <p style={{ color: "var(--text-muted)", fontSize: "14px" }}>Grafik için henüz personel verisi yok.</p>
+                    ) : (
+                      <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+                        {(() => {
+                          const maxIn = Math.max(1, ...portalData.employees.map((e) => e.total_in));
+                          return portalData.employees.map((e) => {
+                            const onTime = Math.max(0, e.total_in - e.late_count);
+                            const onTimePct = (onTime / maxIn) * 100;
+                            const latePct = (e.late_count / maxIn) * 100;
+                            const lateRate = e.total_in > 0 ? Math.round((e.late_count / e.total_in) * 100) : 0;
+
+                            return (
+                              <div key={e.id} style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "13px" }}>
+                                  <span style={{ fontWeight: 700 }}>{e.full_name}</span>
+                                  <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: "12px", color: "var(--text-muted)" }}>
+                                    {e.total_in} giriş • Geç: %{lateRate} ({e.late_count})
+                                  </span>
+                                </div>
+                                <div style={{ height: "12px", background: "var(--item-bg)", borderRadius: "999px", overflow: "hidden", display: "flex", border: "1px solid var(--card-border)" }}>
+                                  {onTime > 0 && (
+                                    <div
+                                      style={{ width: `${onTimePct}%`, height: "100%", background: "var(--accent)", transition: "width 0.4s ease" }}
+                                      title={`Zamanında: ${onTime}`}
+                                    />
+                                  )}
+                                  {e.late_count > 0 && (
+                                    <div
+                                      style={{ width: `${latePct}%`, height: "100%", background: "var(--danger)", transition: "width 0.4s ease" }}
+                                      title={`Geç: ${e.late_count}`}
+                                    />
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          });
+                        })()}
+                      </div>
+                    )}
                   </div>
 
                   <div className="glass-card" style={{ padding: "22px" }}>

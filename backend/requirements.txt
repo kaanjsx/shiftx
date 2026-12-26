@@ -6,3 +6,4 @@ pyotp
 openpyxl
 PyJWT
 bcrypt
+psycopg2-binary
