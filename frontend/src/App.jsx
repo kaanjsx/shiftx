@@ -34,11 +34,22 @@ function App() {
   const [portalKey, setPortalKey] = useState(localStorage.getItem("shiftx_portal_key") || "");
   const [portalData, setPortalData] = useState(null);
   const [portalLoading, setPortalLoading] = useState(false);
-  const [portalTab, setPortalTab] = useState("overview"); // overview | settings
+  const [portalTab, setPortalTab] = useState("overview"); // overview | manage | settings
   const [pSetName, setPSetName] = useState("");
   const [pSetLat, setPSetLat] = useState("");
   const [pSetLng, setPSetLng] = useState("");
   const [pSetDist, setPSetDist] = useState("150");
+
+  // Portal filtreleme & yönetim state'leri
+  const [portalFilterEmp, setPortalFilterEmp] = useState("");
+  const [portalFilterDate, setPortalFilterDate] = useState("");
+  const [portalShifts, setPortalShifts] = useState([]);
+  const [pEmpName, setPEmpName] = useState("");
+  const [pEmpShift, setPEmpShift] = useState("");
+  const [pShiftName, setPShiftName] = useState("");
+  const [pShiftStart, setPShiftStart] = useState("09:00");
+  const [pShiftEnd, setPShiftEnd] = useState("18:00");
+  const [pShiftTol, setPShiftTol] = useState(10);
 
   const [authLicenseKey, setAuthLicenseKey] = useState("");
   const [adminKey, setAdminKey] = useState(localStorage.getItem("shiftx_super_key") || "");
@@ -77,10 +88,10 @@ function App() {
   const [selectedEmpId, setSelectedEmpId] = useState("");
   const [toast, setToast] = useState(null);
 
-  // Mobil okutma state'leri
+  // Mobil okutma state'leri (cihazı hatırlar)
   const [mobileStatus, setMobileStatus] = useState(null);
   const [mobileLoading, setMobileLoading] = useState(false);
-  const [mobileEmpId, setMobileEmpId] = useState("");
+  const [mobileEmpId, setMobileEmpId] = useState(localStorage.getItem("shiftx_saved_emp_id") || "");
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
@@ -245,6 +256,13 @@ function App() {
     }
   };
 
+  const fetchPortalShifts = async (keyToUse) => {
+    try {
+      const res = await fetch(`${API_URL}/company/portal/shifts?license_key=${encodeURIComponent(keyToUse)}`);
+      if (res.ok) setPortalShifts(await res.json());
+    } catch {}
+  };
+
   const handlePortalLogin = async (e, overrideKey = null) => {
     if (e) e.preventDefault();
     const keyToUse = (overrideKey ?? portalKey).trim().toUpperCase();
@@ -267,6 +285,7 @@ function App() {
           setPSetLat(String(data.company.office_lat ?? ""));
           setPSetLng(String(data.company.office_lng ?? ""));
           setPSetDist(String(data.company.max_distance_meters ?? 150));
+          fetchPortalShifts(keyToUse);
         }
       }
     } catch {
@@ -274,6 +293,87 @@ function App() {
     } finally {
       setPortalLoading(false);
     }
+  };
+
+  const handlePortalExportExcel = async () => {
+    const keyToUse = portalData?.company?.license_key;
+    if (!keyToUse) return;
+    try {
+      const res = await fetch(`${API_URL}/company/portal/export?license_key=${encodeURIComponent(keyToUse)}`);
+      if (!res.ok) throw new Error();
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `ShiftX_${(portalData.company.name || "Puantaj").replace(/\s+/g, "_")}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+      showToast("Excel indirildi!");
+    } catch {
+      showToast("Excel indirilemedi", "error");
+    }
+  };
+
+  const handlePortalAddEmp = async (e) => {
+    e.preventDefault();
+    const keyToUse = portalData?.company?.license_key;
+    if (!pEmpName.trim() || !keyToUse) return;
+    const res = await fetch(`${API_URL}/company/portal/employees`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        license_key: keyToUse,
+        full_name: pEmpName.trim(),
+        shift_id: pEmpShift ? Number(pEmpShift) : null,
+      }),
+    });
+    if (res.ok) {
+      setPEmpName("");
+      setPEmpShift("");
+      handlePortalLogin(null, keyToUse);
+      showToast("Personel eklendi");
+    }
+  };
+
+  const handlePortalDelEmp = async (id) => {
+    const keyToUse = portalData?.company?.license_key;
+    if (!keyToUse) return;
+    await fetch(`${API_URL}/company/portal/employees/${id}?license_key=${encodeURIComponent(keyToUse)}`, { method: "DELETE" });
+    handlePortalLogin(null, keyToUse);
+    showToast("Personel silindi");
+  };
+
+  const handlePortalAddShift = async (e) => {
+    e.preventDefault();
+    const keyToUse = portalData?.company?.license_key;
+    if (!pShiftName.trim() || !keyToUse) return;
+    const res = await fetch(`${API_URL}/company/portal/shifts`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        license_key: keyToUse,
+        name: pShiftName.trim(),
+        start_time: pShiftStart,
+        end_time: pShiftEnd,
+        tolerance_min: Number(pShiftTol),
+      }),
+    });
+    if (res.ok) {
+      setPShiftName("");
+      fetchPortalShifts(keyToUse);
+      showToast("Vardiya oluşturuldu");
+    }
+  };
+
+  const handlePortalDelShift = async (id) => {
+    const keyToUse = portalData?.company?.license_key;
+    if (!keyToUse) return;
+    await fetch(`${API_URL}/company/portal/shifts/${id}?license_key=${encodeURIComponent(keyToUse)}`, { method: "DELETE" });
+    fetchPortalShifts(keyToUse);
+    handlePortalLogin(null, keyToUse);
+    showToast("Vardiya silindi");
   };
 
   const handleSavePortalSettings = async (e) => {
@@ -394,6 +494,7 @@ function App() {
         });
         const data = await res.json();
         if (res.ok) {
+          localStorage.setItem("shiftx_saved_emp_id", String(mobileEmpId));
           setMobileStatus({ ok: true, data });
         } else {
           setMobileStatus({ ok: false, msg: data.detail || "QR süresi dolmuş veya geçersiz!" });
@@ -543,7 +644,7 @@ function App() {
                 Shift<span style={{ color: "var(--accent)" }}>X</span> Şirket Rapor Paneli
               </h1>
               <p style={{ fontSize: "13px", color: "var(--text-muted)", marginBottom: "22px", textAlign: "center" }}>
-                Şirketinize verilen lisans koduyla giriş yapıp tüm giriş-çıkış, istatistik ve GPS ayarlarını yönetin.
+                Şirketinize verilen lisans koduyla giriş yapıp tüm giriş-çıkış, istatistik, personel ve GPS ayarlarını yönetin.
               </p>
               <form onSubmit={handlePortalLogin} style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
                 <input
@@ -587,7 +688,10 @@ function App() {
                     Kod: {portalData.company.license_key} • Paket: {portalData.company.plan_name}
                   </div>
                 </div>
-                <div style={{ display: "flex", gap: "8px" }}>
+                <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                  <button onClick={handlePortalExportExcel} className="icon-btn" style={{ background: "var(--accent)", color: "#fff", borderColor: "var(--accent)" }}>
+                    <Download size={15} /> Excel İndir
+                  </button>
                   <button onClick={() => handlePortalLogin(null, portalData.company.license_key)} className="icon-btn">
                     Yenile
                   </button>
@@ -601,22 +705,28 @@ function App() {
                 </div>
               </div>
 
-              <div style={{ display: "flex", gap: "8px", background: "var(--item-bg)", padding: "5px", borderRadius: "12px" }}>
+              <div style={{ display: "flex", gap: "8px", background: "var(--item-bg)", padding: "5px", borderRadius: "12px", flexWrap: "wrap" }}>
                 <button
                   onClick={() => setPortalTab("overview")}
-                  style={{ flex: 1, padding: "10px", borderRadius: "9px", border: "none", fontWeight: 700, cursor: "pointer", background: portalTab === "overview" ? "var(--accent)" : "transparent", color: portalTab === "overview" ? "#fff" : "var(--text-muted)" }}
+                  style={{ flex: 1, minWidth: "140px", padding: "10px", borderRadius: "9px", border: "none", fontWeight: 700, cursor: "pointer", background: portalTab === "overview" ? "var(--accent)" : "transparent", color: portalTab === "overview" ? "#fff" : "var(--text-muted)" }}
                 >
                   İstatistikler & Kayıtlar
                 </button>
                 <button
+                  onClick={() => setPortalTab("manage")}
+                  style={{ flex: 1, minWidth: "140px", padding: "10px", borderRadius: "9px", border: "none", fontWeight: 700, cursor: "pointer", background: portalTab === "manage" ? "var(--accent)" : "transparent", color: portalTab === "manage" ? "#fff" : "var(--text-muted)" }}
+                >
+                  Personel & Vardiya
+                </button>
+                <button
                   onClick={() => setPortalTab("settings")}
-                  style={{ flex: 1, padding: "10px", borderRadius: "9px", border: "none", fontWeight: 700, cursor: "pointer", background: portalTab === "settings" ? "var(--accent)" : "transparent", color: portalTab === "settings" ? "#fff" : "var(--text-muted)" }}
+                  style={{ flex: 1, minWidth: "140px", padding: "10px", borderRadius: "9px", border: "none", fontWeight: 700, cursor: "pointer", background: portalTab === "settings" ? "var(--accent)" : "transparent", color: portalTab === "settings" ? "#fff" : "var(--text-muted)" }}
                 >
                   Şirket Ayarları (GPS)
                 </button>
               </div>
 
-              {portalTab === "settings" ? (
+              {portalTab === "settings" && (
                 <form onSubmit={handleSavePortalSettings} className="glass-card" style={{ padding: "24px", maxWidth: "560px", display: "flex", flexDirection: "column", gap: "14px" }}>
                   <h2 style={{ fontSize: "18px", fontWeight: 700 }}>İş Yeri & GPS Geofencing Ayarları</h2>
                   <p style={{ fontSize: "13px", color: "var(--text-muted)" }}>
@@ -647,7 +757,56 @@ function App() {
                     Ayarları Kaydet
                   </button>
                 </form>
-              ) : (
+              )}
+
+              {portalTab === "manage" && (
+                <div style={{ display: "grid", gap: "20px" }}>
+                  <form onSubmit={handlePortalAddEmp} className="glass-card" style={{ padding: "20px", display: "flex", gap: "10px", flexWrap: "wrap" }}>
+                    <input type="text" placeholder="Yeni Personel Adı Soyadı" value={pEmpName} onChange={(e) => setPEmpName(e.target.value)} style={{ ...inputStyle, flex: 1, minWidth: "180px" }} />
+                    <select value={pEmpShift} onChange={(e) => setPEmpShift(e.target.value)} style={{ ...inputStyle, minWidth: "150px" }}>
+                      <option value="" style={{ color: "#000" }}>Vardiya (Opsiyonel)</option>
+                      {portalShifts.map((s) => (
+                        <option key={s.id} value={s.id} style={{ color: "#000" }}>{s.name}</option>
+                      ))}
+                    </select>
+                    <button type="submit" className="icon-btn" style={{ background: "var(--accent)", color: "#fff", borderColor: "var(--accent)" }}><Plus size={15} /> Ekle</button>
+                  </form>
+
+                  <div className="glass-card" style={{ padding: "20px" }}>
+                    <h3 style={{ fontSize: "16px", fontWeight: 700, marginBottom: "12px" }}>Personeller ({portalData.employees.length})</h3>
+                    <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                      {portalData.employees.map((e) => (
+                        <div key={e.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px 14px", borderRadius: "12px", background: "var(--item-bg)", border: "1px solid var(--card-border)" }}>
+                          <span><strong>{e.full_name}</strong> <small style={{ color: "var(--text-muted)" }}>#{e.id} • {e.shift_name}</small></span>
+                          <button onClick={() => handlePortalDelEmp(e.id)} className="icon-btn" style={{ color: "var(--danger)", padding: "6px 10px" }}><Trash2 size={14} /></button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <form onSubmit={handlePortalAddShift} className="glass-card" style={{ padding: "20px", display: "flex", gap: "10px", flexWrap: "wrap" }}>
+                    <input type="text" placeholder="Vardiya Adı" value={pShiftName} onChange={(e) => setPShiftName(e.target.value)} style={{ ...inputStyle, flex: 1, minWidth: "140px" }} />
+                    <input type="time" value={pShiftStart} onChange={(e) => setPShiftStart(e.target.value)} style={inputStyle} />
+                    <input type="time" value={pShiftEnd} onChange={(e) => setPShiftEnd(e.target.value)} style={inputStyle} />
+                    <input type="number" value={pShiftTol} onChange={(e) => setPShiftTol(e.target.value)} style={{ ...inputStyle, width: "80px" }} title="Tolerans (dk)" />
+                    <button type="submit" className="icon-btn" style={{ background: "var(--accent)", color: "#fff", borderColor: "var(--accent)" }}><Plus size={15} /> Ekle</button>
+                  </form>
+
+                  <div className="glass-card" style={{ padding: "20px" }}>
+                    <h3 style={{ fontSize: "16px", fontWeight: 700, marginBottom: "12px" }}>Vardiyalar ({portalShifts.length})</h3>
+                    <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                      {portalShifts.map((s) => (
+                        <div key={s.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px 14px", borderRadius: "12px", background: "var(--item-bg)", border: "1px solid var(--card-border)" }}>
+                          <span><strong>{s.name}</strong> <small style={{ color: "var(--text-muted)" }}>{s.start_time}-{s.end_time} ({s.tolerance_min} dk)</small></span>
+                          <button onClick={() => handlePortalDelShift(s.id)} className="icon-btn" style={{ color: "var(--danger)", padding: "6px 10px" }}><Trash2 size={14} /></button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {portalTab === "overview" && (
                 <>
                   <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "14px" }}>
                     <div className="glass-card" style={{ padding: "18px" }}>
@@ -693,17 +852,28 @@ function App() {
 
                   <div className="glass-card" style={{ padding: "22px" }}>
                     <h2 style={{ fontSize: "17px", fontWeight: 700, marginBottom: "14px" }}>Tüm Giriş / Çıkış Geçmişi ({portalData.logs.length})</h2>
+                    <div style={{ display: "flex", gap: "10px", marginBottom: "12px", flexWrap: "wrap" }}>
+                      <select value={portalFilterEmp} onChange={(e) => setPortalFilterEmp(e.target.value)} style={{ ...inputStyle, flex: 1, minWidth: "160px" }}>
+                        <option value="" style={{ color: "#000" }}>Tüm Personeller</option>
+                        {portalData.employees.map((e) => (
+                          <option key={e.id} value={e.full_name} style={{ color: "#000" }}>{e.full_name}</option>
+                        ))}
+                      </select>
+                      <input type="text" placeholder="Tarih (ör. 27.12.2026)" value={portalFilterDate} onChange={(e) => setPortalFilterDate(e.target.value)} style={{ ...inputStyle, flex: 1, minWidth: "160px" }} />
+                    </div>
                     <div style={{ display: "flex", flexDirection: "column", gap: "8px", maxHeight: "420px", overflowY: "auto" }}>
                       {portalData.logs.length === 0 && <p style={{ color: "var(--text-muted)", fontSize: "14px" }}>Henüz kayıt yok.</p>}
-                      {portalData.logs.map((l) => (
-                        <div key={l.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px 16px", borderRadius: "12px", background: "var(--item-bg)", border: "1px solid var(--card-border)", flexWrap: "wrap", gap: "8px" }}>
-                          <span style={{ fontWeight: 700 }}>{l.employee}</span>
-                          <span style={{ fontSize: "12px", color: l.status.includes("Geç") ? "var(--danger)" : "var(--accent)" }}>{l.status}</span>
-                          <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: "12px", color: "var(--text-muted)" }}>
-                            {l.action} • {l.date} {l.time}
-                          </span>
-                        </div>
-                      ))}
+                      {portalData.logs
+                        .filter((l) => (!portalFilterEmp || l.employee === portalFilterEmp) && (!portalFilterDate || l.date.includes(portalFilterDate.trim())))
+                        .map((l) => (
+                          <div key={l.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px 16px", borderRadius: "12px", background: "var(--item-bg)", border: "1px solid var(--card-border)", flexWrap: "wrap", gap: "8px" }}>
+                            <span style={{ fontWeight: 700 }}>{l.employee}</span>
+                            <span style={{ fontSize: "12px", color: l.status.includes("Geç") ? "var(--danger)" : "var(--accent)" }}>{l.status}</span>
+                            <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: "12px", color: "var(--text-muted)" }}>
+                              {l.action} • {l.date} {l.time}
+                            </span>
+                          </div>
+                        ))}
                     </div>
                   </div>
                 </>
