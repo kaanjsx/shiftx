@@ -35,6 +35,10 @@ function App() {
   const [adminKey, setAdminKey] = useState(localStorage.getItem("shiftx_super_key") || "");
   const [adminAuthed, setAdminAuthed] = useState(false);
   const [licenseKeys, setLicenseKeys] = useState([]);
+  const [adminTab, setAdminTab] = useState("create"); // create | list
+  const [keyCompanyName, setKeyCompanyName] = useState("");
+  const [keyContactEmail, setKeyContactEmail] = useState("");
+  const [keyPlan, setKeyPlan] = useState("Standart");
 
   const [authToken, setAuthToken] = useState(localStorage.getItem("shiftx_token") || "");
   const [company, setCompany] = useState(null);
@@ -242,18 +246,35 @@ function App() {
     }
   };
 
-  const handleGenerateKey = async () => {
-    const res = await fetch(`${API_URL}/admin/keys`, {
-      method: "POST",
-      headers: { "x-admin-key": adminKey },
-    });
-    if (res.ok) {
-      const data = await res.json();
-      navigator.clipboard?.writeText(data.key);
-      showToast(`Yeni kod üretildi ve kopyalandı: ${data.key}`);
-      fetchAdminKeys();
-    } else {
-      showToast("Kod üretilemedi", "error");
+  const handleGenerateKey = async (e) => {
+    e.preventDefault();
+    if (!keyCompanyName.trim()) return;
+    try {
+      const res = await fetch(`${API_URL}/admin/keys`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-admin-key": adminKey,
+        },
+        body: JSON.stringify({
+          target_company_name: keyCompanyName.trim(),
+          contact_email: keyContactEmail.trim() || null,
+          plan_name: keyPlan,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        navigator.clipboard?.writeText(data.key);
+        showToast(`Lisans kodu üretildi ve kopyalandı: ${data.key}`);
+        setKeyCompanyName("");
+        setKeyContactEmail("");
+        setAdminTab("list");
+        fetchAdminKeys();
+      } else {
+        showToast("Kod üretilemedi", "error");
+      }
+    } catch {
+      showToast("Sunucuya bağlanılamadı.", "error");
     }
   };
 
@@ -475,65 +496,136 @@ function App() {
             {toast.msg}
           </div>
         )}
-        <div className="glass-card" style={{ width: "100%", maxWidth: "600px", padding: "32px" }}>
-          <h1 style={{ fontSize: "22px", fontWeight: 800, marginBottom: "6px" }}>
-            Shift<span style={{ color: "var(--accent)" }}>X</span> Süper Yönetici Paneli
-          </h1>
-          <p style={{ fontSize: "13px", color: "var(--text-muted)", marginBottom: "22px" }}>
-            Şirketler için tek kullanımlık lisans anahtarı (key) üretin ve takip edin.
-          </p>
+        <div className="glass-card" style={{ width: "100%", maxWidth: adminAuthed ? "760px" : "460px", padding: "32px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px", flexWrap: "wrap", gap: "12px" }}>
+            <div>
+              <h1 style={{ fontSize: "22px", fontWeight: 800 }}>
+                Shift<span style={{ color: "var(--accent)" }}>X</span> Kurumsal Lisans Yönetimi
+              </h1>
+              <p style={{ fontSize: "13px", color: "var(--text-muted)", marginTop: "2px" }}>
+                Şirketlere özel lisans anahtarı oluşturun ve kullanım durumlarını takip edin.
+              </p>
+            </div>
+            {adminAuthed && (
+              <button
+                onClick={() => { setAdminAuthed(false); localStorage.removeItem("shiftx_super_key"); setAdminKey(""); }}
+                className="icon-btn"
+                style={{ color: "var(--danger)" }}
+              >
+                <LogOut size={15} /> Çıkış
+              </button>
+            )}
+          </div>
 
           {!adminAuthed ? (
-            <form onSubmit={(e) => { e.preventDefault(); fetchAdminKeys(adminKey); }} style={{ display: "flex", gap: "10px" }}>
+            <form onSubmit={(e) => { e.preventDefault(); fetchAdminKeys(adminKey); }} style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
               <input
                 type="password"
                 placeholder="Yönetici Anahtarı (SUPER_ADMIN_KEY)"
                 value={adminKey}
                 onChange={(e) => setAdminKey(e.target.value)}
-                style={{ ...inputStyle, flex: 1 }}
+                style={inputStyle}
                 required
               />
-              <button type="submit" className="icon-btn" style={{ background: "var(--accent)", color: "#fff", borderColor: "var(--accent)", padding: "11px 20px" }}>
-                Giriş Yap
+              <button type="submit" className="icon-btn" style={{ justifyContent: "center", background: "var(--accent)", color: "#fff", borderColor: "var(--accent)", padding: "12px" }}>
+                Yönetici Girişi Yap
               </button>
             </form>
           ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-              <button onClick={handleGenerateKey} className="icon-btn" style={{ justifyContent: "center", background: "var(--accent)", color: "#fff", borderColor: "var(--accent)", padding: "13px", fontSize: "15px" }}>
-                <Plus size={18} /> Yeni Şirket Kodu Üret
-              </button>
-
-              <div style={{ display: "flex", flexDirection: "column", gap: "10px", maxHeight: "400px", overflowY: "auto" }}>
-                {licenseKeys.length === 0 && (
-                  <p style={{ color: "var(--text-muted)", fontSize: "14px", textAlign: "center" }}>Henüz üretilmiş kod yok.</p>
-                )}
-                {licenseKeys.map((k) => (
-                  <div key={k.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "14px 16px", borderRadius: "14px", background: "var(--item-bg)", border: "1px solid var(--card-border)" }}>
-                    <div>
-                      <div style={{ fontFamily: "'JetBrains Mono', monospace", fontWeight: 700, fontSize: "15px", color: k.is_used ? "var(--text-muted)" : "var(--accent)" }}>
-                        {k.key}
-                      </div>
-                      <div style={{ fontSize: "12px", color: "var(--text-muted)", marginTop: "2px" }}>
-                        {k.is_used ? `Kullanıldı: ${k.used_by_company}` : "Boşta (Kullanılabilir)"} • {k.created_at}
-                      </div>
-                    </div>
-                    <div style={{ display: "flex", gap: "8px" }}>
-                      {!k.is_used && (
-                        <button
-                          onClick={() => { navigator.clipboard?.writeText(k.key); showToast("Kopyalandı!"); }}
-                          className="icon-btn"
-                          style={{ padding: "7px 12px", fontSize: "12px" }}
-                        >
-                          Kopyala
-                        </button>
-                      )}
-                      <button onClick={() => handleDeleteKey(k.id)} className="icon-btn" style={{ padding: "7px 10px", color: "var(--danger)" }}>
-                        <Trash2 size={15} />
-                      </button>
-                    </div>
-                  </div>
-                ))}
+            <div>
+              <div style={{ display: "flex", gap: "8px", marginBottom: "22px", background: "var(--item-bg)", padding: "5px", borderRadius: "12px" }}>
+                <button
+                  onClick={() => setAdminTab("create")}
+                  style={{ flex: 1, padding: "10px", borderRadius: "9px", border: "none", fontWeight: 700, cursor: "pointer", background: adminTab === "create" ? "var(--accent)" : "transparent", color: adminTab === "create" ? "#fff" : "var(--text-muted)" }}
+                >
+                  Anahtar Oluştur
+                </button>
+                <button
+                  onClick={() => { setAdminTab("list"); fetchAdminKeys(); }}
+                  style={{ flex: 1, padding: "10px", borderRadius: "9px", border: "none", fontWeight: 700, cursor: "pointer", background: adminTab === "list" ? "var(--accent)" : "transparent", color: adminTab === "list" ? "#fff" : "var(--text-muted)" }}
+                >
+                  Oluşturulan Kodlar ({licenseKeys.length})
+                </button>
               </div>
+
+              {adminTab === "create" && (
+                <form onSubmit={handleGenerateKey} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+                  <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                    <label style={{ fontSize: "12px", fontWeight: 600, color: "var(--text-muted)" }}>Şirket / Kurum Resmi Adı *</label>
+                    <input
+                      type="text"
+                      placeholder="Örn: Yıldız Teknoloji A.Ş."
+                      value={keyCompanyName}
+                      onChange={(e) => setKeyCompanyName(e.target.value)}
+                      style={inputStyle}
+                      required
+                    />
+                  </div>
+                  <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                    <label style={{ fontSize: "12px", fontWeight: 600, color: "var(--text-muted)" }}>Yetkili E-posta / İletişim (Opsiyonel)</label>
+                    <input
+                      type="text"
+                      placeholder="Örn: info@sirket.com"
+                      value={keyContactEmail}
+                      onChange={(e) => setKeyContactEmail(e.target.value)}
+                      style={inputStyle}
+                    />
+                  </div>
+                  <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                    <label style={{ fontSize: "12px", fontWeight: 600, color: "var(--text-muted)" }}>Lisans Paketi</label>
+                    <select value={keyPlan} onChange={(e) => setKeyPlan(e.target.value)} style={inputStyle}>
+                      <option value="Standart" style={{ color: "#000" }}>Standart (10 Personele Kadar)</option>
+                      <option value="Profesyonel" style={{ color: "#000" }}>Profesyonel (50 Personele Kadar)</option>
+                      <option value="Kurumsal" style={{ color: "#000" }}>Kurumsal (Sınırsız)</option>
+                    </select>
+                  </div>
+                  <button type="submit" className="icon-btn" style={{ justifyContent: "center", background: "var(--accent)", color: "#fff", borderColor: "var(--accent)", padding: "13px", fontSize: "15px", marginTop: "6px" }}>
+                    <Plus size={18} /> Şirkete Özel Lisans Kodu Oluştur
+                  </button>
+                </form>
+              )}
+
+              {adminTab === "list" && (
+                <div style={{ display: "flex", flexDirection: "column", gap: "10px", maxHeight: "420px", overflowY: "auto" }}>
+                  {licenseKeys.length === 0 && (
+                    <p style={{ color: "var(--text-muted)", fontSize: "14px", textAlign: "center", padding: "24px 0" }}>
+                      Henüz oluşturulmuş bir lisans kodu bulunmuyor.
+                    </p>
+                  )}
+                  {licenseKeys.map((k) => (
+                    <div key={k.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "14px 16px", borderRadius: "14px", background: "var(--item-bg)", border: "1px solid var(--card-border)", flexWrap: "wrap", gap: "10px" }}>
+                      <div>
+                        <div style={{ fontWeight: 700, fontSize: "14px" }}>
+                          {k.target_company_name}{" "}
+                          <span style={{ fontSize: "11px", padding: "2px 8px", borderRadius: "999px", background: k.is_used ? "rgba(245, 158, 11, 0.14)" : "var(--accent-soft)", color: k.is_used ? "#f59e0b" : "var(--accent)", marginLeft: "6px" }}>
+                            {k.is_used ? "Kullanıldı" : "Bekliyor"}
+                          </span>
+                        </div>
+                        <div style={{ fontFamily: "'JetBrains Mono', monospace", fontWeight: 700, fontSize: "14px", color: k.is_used ? "var(--text-muted)" : "var(--accent)", marginTop: "4px" }}>
+                          {k.key}
+                        </div>
+                        <div style={{ fontSize: "12px", color: "var(--text-muted)", marginTop: "2px" }}>
+                          Paket: {k.plan_name} • İletişim: {k.contact_email} • {k.created_at}
+                        </div>
+                      </div>
+                      <div style={{ display: "flex", gap: "8px" }}>
+                        {!k.is_used && (
+                          <button
+                            onClick={() => { navigator.clipboard?.writeText(k.key); showToast("Kod kopyalandı!"); }}
+                            className="icon-btn"
+                            style={{ padding: "7px 12px", fontSize: "12px" }}
+                          >
+                            Kopyala
+                          </button>
+                        )}
+                        <button onClick={() => handleDeleteKey(k.id)} className="icon-btn" style={{ padding: "7px 10px", color: "var(--danger)" }}>
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </div>

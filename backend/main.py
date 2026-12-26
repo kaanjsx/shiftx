@@ -181,17 +181,58 @@ def list_license_keys(_: bool = Depends(verify_super_admin), db: Session = Depen
         }
         for k in keys
     ]
+class LicenseKeyCreate(BaseModel):
+    target_company_name: str
+    contact_email: Optional[str] = None
+    plan_name: str = "Standart"
+
+@app.get("/admin/keys")
+def list_license_keys(_: bool = Depends(verify_super_admin), db: Session = Depends(get_db)):
+    keys = db.query(LicenseKey).order_by(LicenseKey.id.desc()).all()
+    return [
+        {
+            "id": k.id,
+            "key": k.key,
+            "target_company_name": k.target_company_name or "Genel",
+            "contact_email": k.contact_email or "-",
+            "plan_name": k.plan_name or "Standart",
+            "is_used": bool(k.is_used),
+            "used_by_company": k.used_by_company,
+            "created_at": k.created_at.strftime("%d.%m.%Y %H:%M"),
+        }
+        for k in keys
+    ]
 
 @app.post("/admin/keys")
-def generate_license_key(_: bool = Depends(verify_super_admin), db: Session = Depends(get_db)):
+def generate_license_key(
+    data: LicenseKeyCreate,
+    _: bool = Depends(verify_super_admin),
+    db: Session = Depends(get_db),
+):
+    prefix = "".join(c for c in data.target_company_name.upper() if c.isalnum())[:4] or "SHFT"
     part1 = secrets.token_hex(2).upper()
     part2 = secrets.token_hex(2).upper()
-    new_key = f"SHIFTX-{part1}-{part2}"
-    lic = LicenseKey(key=new_key, is_used=0)
+    new_key = f"SHIFTX-{prefix}-{part1}-{part2}"
+    lic = LicenseKey(
+        key=new_key,
+        target_company_name=data.target_company_name.strip(),
+        contact_email=data.contact_email.strip() if data.contact_email else None,
+        plan_name=data.plan_name,
+        is_used=0,
+    )
     db.add(lic)
     db.commit()
     db.refresh(lic)
-    return {"id": lic.id, "key": lic.key, "is_used": False, "used_by_company": None}
+    return {
+        "id": lic.id,
+        "key": lic.key,
+        "target_company_name": lic.target_company_name,
+        "contact_email": lic.contact_email,
+        "plan_name": lic.plan_name,
+        "is_used": False,
+        "used_by_company": None,
+        "created_at": lic.created_at.strftime("%d.%m.%Y %H:%M"),
+    }
 
 @app.delete("/admin/keys/{key_id}")
 def delete_license_key(key_id: int, _: bool = Depends(verify_super_admin), db: Session = Depends(get_db)):
@@ -202,7 +243,7 @@ def delete_license_key(key_id: int, _: bool = Depends(verify_super_admin), db: S
     db.commit()
     return {"ok": True}
 
-    
+
 @app.post("/auth/login")
 def login_company(data: LoginRequest, db: Session = Depends(get_db)):
     company = db.query(Company).filter(Company.email == data.email.lower().strip()).first()

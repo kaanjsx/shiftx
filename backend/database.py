@@ -64,9 +64,12 @@ class LicenseKey(Base):
     __tablename__ = "license_keys"
     id = Column(Integer, primary_key=True, index=True)
     key = Column(String, unique=True, index=True, nullable=False)
-    is_used = Column(Integer, default=0)  # 0: Boşta, 1: Kullanıldı
+    target_company_name = Column(String, nullable=True)  # Kodun üretildiği şirket adı
+    contact_email = Column(String, nullable=True)        # Yetkili e-posta / iletişim
+    plan_name = Column(String, default="Standart")       # Paket / Süre bilgisi
+    is_used = Column(Integer, default=0)                 # 0: Bekliyor, 1: Kullanıldı
     used_by_company = Column(String, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
-    
+
 def init_db():
     Base.metadata.create_all(bind=engine)
