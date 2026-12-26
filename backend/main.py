@@ -1,9 +1,6 @@
 import os
 import math
 import secrets
-from database import SessionLocal, init_db, Company, Shift, Employee, Attendance, LicenseKey
-
-SUPER_ADMIN_KEY = os.getenv("SUPER_ADMIN_KEY", "ShiftX-Master-2026")
 import time
 import pyotp
 import bcrypt
@@ -20,8 +17,9 @@ from sqlalchemy.orm import Session
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment
 
-from database import SessionLocal, init_db, Company, Shift, Employee, Attendance
+from database import SessionLocal, init_db, Company, Shift, Employee, Attendance, LicenseKey
 
+SUPER_ADMIN_KEY = os.getenv("SUPER_ADMIN_KEY", "ShiftX-Master-2026")
 JWT_SECRET = os.getenv("JWT_SECRET", "shiftx-super-secret-change-in-production")
 JWT_ALGORITHM = "HS256"
 
@@ -91,6 +89,14 @@ class LoginRequest(BaseModel):
     email: str
     password: str
 
+class LicenseKeyCreate(BaseModel):
+    target_company_name: str
+    contact_email: Optional[str] = None
+    plan_name: str = "Standart"
+
+class PortalLoginRequest(BaseModel):
+    license_key: str
+
 class CompanySettingsUpdate(BaseModel):
     name: Optional[str] = None
     office_lat: Optional[float] = None
@@ -144,11 +150,28 @@ def register_company(data: RegisterRequest, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(company)
 
-    # Lisans anahtarını kullanıldı olarak işaretle
     lic.is_used = 1
     lic.used_by_company = company.name
     db.commit()
 
+    token = create_token(company.id, company.email)
+    return {
+        "token": token,
+        "company": {
+            "id": company.id,
+            "name": company.name,
+            "email": company.email,
+            "office_lat": company.office_lat,
+            "office_lng": company.office_lng,
+            "max_distance_meters": company.max_distance_meters,
+        },
+    }
+
+@app.post("/auth/login")
+def login_company(data: LoginRequest, db: Session = Depends(get_db)):
+    company = db.query(Company).filter(Company.email == data.email.lower().strip()).first()
+    if not company or not verify_password(data.password, company.password_hash):
+        raise HTTPException(status_code=401, detail="E-posta veya şifre hatalı.")
     token = create_token(company.id, company.email)
     return {
         "token": token,
@@ -175,27 +198,9 @@ def list_license_keys(_: bool = Depends(verify_super_admin), db: Session = Depen
         {
             "id": k.id,
             "key": k.key,
-            "is_used": bool(k.is_used),
-            "used_by_company": k.used_by_company,
-            "created_at": k.created_at.strftime("%d.%m.%Y %H:%M"),
-        }
-        for k in keys
-    ]
-class LicenseKeyCreate(BaseModel):
-    target_company_name: str
-    contact_email: Optional[str] = None
-    plan_name: str = "Standart"
-
-@app.get("/admin/keys")
-def list_license_keys(_: bool = Depends(verify_super_admin), db: Session = Depends(get_db)):
-    keys = db.query(LicenseKey).order_by(LicenseKey.id.desc()).all()
-    return [
-        {
-            "id": k.id,
-            "key": k.key,
-            "target_company_name": k.target_company_name or "Genel",
-            "contact_email": k.contact_email or "-",
-            "plan_name": k.plan_name or "Standart",
+            "target_company_name": getattr(k, "target_company_name", None) or "Genel",
+            "contact_email": getattr(k, "contact_email", None) or "-",
+            "plan_name": getattr(k, "plan_name", None) or "Standart",
             "is_used": bool(k.is_used),
             "used_by_company": k.used_by_company,
             "created_at": k.created_at.strftime("%d.%m.%Y %H:%M"),
@@ -243,25 +248,7 @@ def delete_license_key(key_id: int, _: bool = Depends(verify_super_admin), db: S
     db.commit()
     return {"ok": True}
 
-
-@app.post("/auth/login")
-def login_company(data: LoginRequest, db: Session = Depends(get_db)):
-    company = db.query(Company).filter(Company.email == data.email.lower().strip()).first()
-    if not company or not verify_password(data.password, company.password_hash):
-        raise HTTPException(status_code=401, detail="E-posta veya şifre hatalı.")
-    token = create_token(company.id, company.email)
-    return {
-        "token": token,
-        "company": {
-            "id": company.id,
-            "name": company.name,
-            "email": company.email,
-            "office_lat": company.office_lat,
-            "office_lng": company.office_lng,
-            "max_distance_meters": company.max_distance_meters,
-        },
-    }
-
+# --- Şirket Profil & Ayarları ---
 @app.get("/company/me")
 def get_company_profile(company: Company = Depends(get_current_company)):
     return {
@@ -295,6 +282,89 @@ def update_company_settings(
         "office_lat": company.office_lat,
         "office_lng": company.office_lng,
         "max_distance_meters": company.max_distance_meters,
+    }
+
+# --- Şirket Kodu ile İstatistik & Rapor Portalı ---
+@app.post("/company/portal")
+def company_portal(data: PortalLoginRequest, db: Session = Depends(get_db)):
+    key_str = data.license_key.strip().upper()
+    lic = db.query(LicenseKey).filter(LicenseKey.key == key_str).first()
+    if not lic:
+        raise HTTPException(status_code=404, detail="Bu koda ait bir şirket bulunamadı!")
+
+    company = None
+    if lic.used_by_company:
+        company = db.query(Company).filter(Company.name == lic.used_by_company).first()
+    if not company and getattr(lic, "target_company_name", None):
+        company = db.query(Company).filter(Company.name == lic.target_company_name).first()
+
+    if not company:
+        return {
+            "registered": False,
+            "license_key": lic.key,
+            "target_company_name": getattr(lic, "target_company_name", None) or "Atanmamış",
+            "plan_name": getattr(lic, "plan_name", None) or "Standart",
+            "message": "Bu kod oluşturulmuş ancak şirket henüz panele kayıt olmamış.",
+        }
+
+    employees = db.query(Employee).filter(Employee.company_id == company.id).all()
+    logs = (
+        db.query(Attendance)
+        .filter(Attendance.company_id == company.id)
+        .order_by(Attendance.timestamp.desc())
+        .all()
+    )
+
+    today = datetime.now().date()
+    today_logs = [l for l in logs if l.timestamp.date() == today]
+    total_in = sum(1 for l in logs if l.action == "IN")
+    total_out = sum(1 for l in logs if l.action == "OUT")
+    late_count = sum(1 for l in logs if "Geç" in (l.status or ""))
+    ontime_count = sum(1 for l in logs if l.action == "IN" and "Geç" not in (l.status or ""))
+
+    emp_stats = []
+    for e in employees:
+        e_logs = [l for l in logs if l.employee_id == e.id]
+        emp_stats.append({
+            "id": e.id,
+            "full_name": e.full_name,
+            "shift_name": e.shift.name if e.shift else "Atanmadı",
+            "total_in": sum(1 for l in e_logs if l.action == "IN"),
+            "total_out": sum(1 for l in e_logs if l.action == "OUT"),
+            "late_count": sum(1 for l in e_logs if "Geç" in (l.status or "")),
+            "last_seen": e_logs[0].timestamp.strftime("%d.%m.%Y %H:%M") if e_logs else "Yok",
+        })
+
+    return {
+        "registered": True,
+        "company": {
+            "id": company.id,
+            "name": company.name,
+            "email": company.email,
+            "plan_name": getattr(lic, "plan_name", None) or "Standart",
+            "license_key": lic.key,
+        },
+        "stats": {
+            "total_employees": len(employees),
+            "total_logs": len(logs),
+            "today_logs": len(today_logs),
+            "total_in": total_in,
+            "total_out": total_out,
+            "late_count": late_count,
+            "ontime_count": ontime_count,
+        },
+        "employees": emp_stats,
+        "logs": [
+            {
+                "id": l.id,
+                "employee": l.employee.full_name,
+                "action": "Giriş" if l.action == "IN" else "Çıkış",
+                "date": l.timestamp.strftime("%d.%m.%Y"),
+                "time": l.timestamp.strftime("%H:%M:%S"),
+                "status": l.status or "Zamanında",
+            }
+            for l in logs
+        ],
     }
 
 # --- Şirkete Özel QR ---
@@ -385,7 +455,6 @@ def scan_qr(data: ScanRequest, db: Session = Depends(get_db)):
     if not emp:
         raise HTTPException(status_code=404, detail="Bu şirkete ait personel bulunamadı.")
 
-    # 1. Cihaz Kilidi
     if data.device_id:
         if emp.device_id and emp.device_id != data.device_id:
             raise HTTPException(
@@ -396,7 +465,6 @@ def scan_qr(data: ScanRequest, db: Session = Depends(get_db)):
             emp.device_id = data.device_id
             db.commit()
 
-    # 2. Konum (GPS Geofencing) - Şirketin kendi koordinatına göre
     if data.lat is not None and data.lng is not None:
         distance = calculate_distance(company.office_lat, company.office_lng, data.lat, data.lng)
         if distance > company.max_distance_meters:
@@ -507,179 +575,3 @@ def export_excel(company: Company = Depends(get_current_company), db: Session = 
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": f"attachment; filename={filename}"},
     )
-
-class PortalLoginRequest(BaseModel):
-    license_key: str
-
-
-
-    
-@app.post("/company/portal")
-def company_portal(data: PortalLoginRequest, db: Session = Depends(get_db)):
-
-@app.post("/company/portal")
-def company_portal(data: PortalLoginRequest, db: Session = Depends(get_db)):
-    key_str = data.license_key.strip().upper()
-    lic = db.query(LicenseKey).filter(LicenseKey.key == key_str).first()
-    if not lic:
-        raise HTTPException(status_code=404, detail="Bu koda ait bir şirket bulunamadı!")
-
-    company = None
-    if lic.used_by_company:
-        company = db.query(Company).filter(Company.name == lic.used_by_company).first()
-    if not company and lic.target_company_name:
-        company = db.query(Company).filter(Company.name == lic.target_company_name).first()
-
-    if not company:
-        return {
-            "registered": False,
-            "license_key": lic.key,
-            "target_company_name": lic.target_company_name or "Atanmamış",
-            "plan_name": lic.plan_name or "Standart",
-            "message": "Bu kod oluşturulmuş ancak şirket henüz panele kayıt olmamış.",
-        }
-
-    employees = db.query(Employee).filter(Employee.company_id == company.id).all()
-    logs = (
-        db.query(Attendance)
-        .filter(Attendance.company_id == company.id)
-        .order_by(Attendance.timestamp.desc())
-        .all()
-    )
-
-    today = datetime.now().date()
-    today_logs = [l for l in logs if l.timestamp.date() == today]
-    total_in = sum(1 for l in logs if l.action == "IN")
-    total_out = sum(1 for l in logs if l.action == "OUT")
-    late_count = sum(1 for l in logs if "Geç" in (l.status or ""))
-    ontime_count = sum(1 for l in logs if l.action == "IN" and "Geç" not in (l.status or ""))
-
-    emp_stats = []
-    for e in employees:
-        e_logs = [l for l in logs if l.employee_id == e.id]
-        emp_stats.append({
-            "id": e.id,
-            "full_name": e.full_name,
-            "shift_name": e.shift.name if e.shift else "Atanmadı",
-            "total_in": sum(1 for l in e_logs if l.action == "IN"),
-            "total_out": sum(1 for l in e_logs if l.action == "OUT"),
-            "late_count": sum(1 for l in e_logs if "Geç" in (l.status or "")),
-            "last_seen": e_logs[0].timestamp.strftime("%d.%m.%Y %H:%M") if e_logs else "Yok",
-        })
-
-    return {
-        "registered": True,
-        "company": {
-            "id": company.id,
-            "name": company.name,
-            "email": company.email,
-            "plan_name": lic.plan_name or "Standart",
-            "license_key": lic.key,
-        },
-        "stats": {
-            "total_employees": len(employees),
-            "total_logs": len(logs),
-            "today_logs": len(today_logs),
-            "total_in": total_in,
-            "total_out": total_out,
-            "late_count": late_count,
-            "ontime_count": ontime_count,
-        },
-        "employees": emp_stats,
-        "logs": [
-            {
-                "id": l.id,
-                "employee": l.employee.full_name,
-                "action": "Giriş" if l.action == "IN" else "Çıkış",
-                "date": l.timestamp.strftime("%d.%m.%Y"),
-                "time": l.timestamp.strftime("%H:%M:%S"),
-                "status": l.status or "Zamanında",
-            }
-            for l in logs
-        ],
-    }
-
-    class PortalLoginRequest(BaseModel):
-    license_key: str
-
-@app.post("/company/portal")
-def company_portal(data: PortalLoginRequest, db: Session = Depends(get_db)):
-    key_str = data.license_key.strip().upper()
-    lic = db.query(LicenseKey).filter(LicenseKey.key == key_str).first()
-    if not lic:
-        raise HTTPException(status_code=404, detail="Bu koda ait bir şirket bulunamadı!")
-
-    company = None
-    if lic.used_by_company:
-        company = db.query(Company).filter(Company.name == lic.used_by_company).first()
-    if not company and getattr(lic, "target_company_name", None):
-        company = db.query(Company).filter(Company.name == lic.target_company_name).first()
-
-    if not company:
-        return {
-            "registered": False,
-            "license_key": lic.key,
-            "target_company_name": getattr(lic, "target_company_name", None) or "Atanmamış",
-            "plan_name": getattr(lic, "plan_name", None) or "Standart",
-            "message": "Bu kod oluşturulmuş ancak şirket henüz panele kayıt olmamış.",
-        }
-
-    employees = db.query(Employee).filter(Employee.company_id == company.id).all()
-    logs = (
-        db.query(Attendance)
-        .filter(Attendance.company_id == company.id)
-        .order_by(Attendance.timestamp.desc())
-        .all()
-    )
-
-    today = datetime.now().date()
-    today_logs = [l for l in logs if l.timestamp.date() == today]
-    total_in = sum(1 for l in logs if l.action == "IN")
-    total_out = sum(1 for l in logs if l.action == "OUT")
-    late_count = sum(1 for l in logs if "Geç" in (l.status or ""))
-    ontime_count = sum(1 for l in logs if l.action == "IN" and "Geç" not in (l.status or ""))
-
-    emp_stats = []
-    for e in employees:
-        e_logs = [l for l in logs if l.employee_id == e.id]
-        emp_stats.append({
-            "id": e.id,
-            "full_name": e.full_name,
-            "shift_name": e.shift.name if e.shift else "Atanmadı",
-            "total_in": sum(1 for l in e_logs if l.action == "IN"),
-            "total_out": sum(1 for l in e_logs if l.action == "OUT"),
-            "late_count": sum(1 for l in e_logs if "Geç" in (l.status or "")),
-            "last_seen": e_logs[0].timestamp.strftime("%d.%m.%Y %H:%M") if e_logs else "Yok",
-        })
-
-    return {
-        "registered": True,
-        "company": {
-            "id": company.id,
-            "name": company.name,
-            "email": company.email,
-            "plan_name": getattr(lic, "plan_name", None) or "Standart",
-            "license_key": lic.key,
-        },
-        "stats": {
-            "total_employees": len(employees),
-            "total_logs": len(logs),
-            "today_logs": len(today_logs),
-            "total_in": total_in,
-            "total_out": total_out,
-            "late_count": late_count,
-            "ontime_count": ontime_count,
-        },
-        "employees": emp_stats,
-        "logs": [
-            {
-                "id": l.id,
-                "employee": l.employee.full_name,
-                "action": "Giriş" if l.action == "IN" else "Çıkış",
-                "date": l.timestamp.strftime("%d.%m.%Y"),
-                "time": l.timestamp.strftime("%H:%M:%S"),
-                "status": l.status or "Zamanında",
-            }
-            for l in logs
-        ],
-    }
