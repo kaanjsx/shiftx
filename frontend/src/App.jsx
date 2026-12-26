@@ -18,6 +18,9 @@ import {
   Trash2,
   CheckCircle2,
   Download,
+  Settings,
+  LogOut,
+  MapPin,
 } from "lucide-react";
 
 const API_URL = import.meta.env.VITE_API_URL || "https://shiftx-backend-exe0.onrender.com";
@@ -25,6 +28,15 @@ const API_URL = import.meta.env.VITE_API_URL || "https://shiftx-backend-exe0.onr
 function App() {
   const urlParams = new URLSearchParams(window.location.search);
   const scanTokenFromUrl = urlParams.get("scan");
+  const companyIdFromUrl = urlParams.get("company");
+
+  const [authToken, setAuthToken] = useState(localStorage.getItem("shiftx_token") || "");
+  const [company, setCompany] = useState(null);
+  const [authMode, setAuthMode] = useState("login"); // login | register
+  const [authName, setAuthName] = useState("");
+  const [authEmail, setAuthEmail] = useState("");
+  const [authPassword, setAuthPassword] = useState("");
+  const [authLoading, setAuthLoading] = useState(false);
 
   const [tab, setTab] = useState("qr");
   const [kiosk, setKiosk] = useState(false);
@@ -46,8 +58,16 @@ function App() {
   const [selectedEmpId, setSelectedEmpId] = useState("");
   const [toast, setToast] = useState(null);
 
+  // Şirket ayarları state'leri
+  const [setName, setSetName] = useState("");
+  const [setLat, setSetLat] = useState("");
+  const [setLng, setSetLng] = useState("");
+  const [setDist, setSetDist] = useState("150");
+
+  // Mobil okutma state'leri
   const [mobileStatus, setMobileStatus] = useState(null);
   const [mobileLoading, setMobileLoading] = useState(false);
+  const [mobileEmpId, setMobileEmpId] = useState("");
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
@@ -58,9 +78,46 @@ function App() {
     setTimeout(() => setToast(null), 3000);
   };
 
-  const fetchQR = async () => {
+  const authHeaders = () => ({
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${authToken}`,
+  });
+
+  const handleLogout = () => {
+    localStorage.removeItem("shiftx_token");
+    setAuthToken("");
+    setCompany(null);
+    setLogs([]);
+    setEmployees([]);
+    setShifts([]);
+    setToken("");
+  };
+
+  const fetchCompanyProfile = async () => {
+    if (!authToken) return;
     try {
-      const res = await fetch(`${API_URL}/qr/current`);
+      const res = await fetch(`${API_URL}/company/me`, { headers: authHeaders() });
+      if (res.status === 401) {
+        handleLogout();
+        return;
+      }
+      const data = await res.json();
+      setCompany(data);
+      setSetName(data.name || "");
+      setSetLat(String(data.office_lat ?? ""));
+      setSetLng(String(data.office_lng ?? ""));
+      setSetDist(String(data.max_distance_meters ?? 150));
+    } catch {}
+  };
+
+  const fetchQR = async () => {
+    if (!authToken) return;
+    try {
+      const res = await fetch(`${API_URL}/qr/current`, { headers: authHeaders() });
+      if (res.status === 401) {
+        handleLogout();
+        return;
+      }
       const data = await res.json();
       setToken(data.token);
       setRemaining(data.remaining_seconds);
@@ -71,31 +128,38 @@ function App() {
   };
 
   const fetchLogs = async () => {
+    if (!authToken) return;
     try {
-      const res = await fetch(`${API_URL}/attendance/today`);
-      setLogs(await res.json());
+      const res = await fetch(`${API_URL}/attendance/today`, { headers: authHeaders() });
+      if (res.ok) setLogs(await res.json());
     } catch {}
   };
 
   const fetchEmployees = async () => {
+    if (!authToken) return;
     try {
-      const res = await fetch(`${API_URL}/employees`);
-      const data = await res.json();
-      setEmployees(data);
-      if (data.length > 0 && !selectedEmpId) {
-        setSelectedEmpId(String(data[0].id));
+      const res = await fetch(`${API_URL}/employees`, { headers: authHeaders() });
+      if (res.ok) {
+        const data = await res.json();
+        setEmployees(data);
+        if (data.length > 0 && !selectedEmpId) {
+          setSelectedEmpId(String(data[0].id));
+        }
       }
     } catch {}
   };
 
   const fetchShifts = async () => {
+    if (!authToken) return;
     try {
-      const res = await fetch(`${API_URL}/shifts`);
-      setShifts(await res.json());
+      const res = await fetch(`${API_URL}/shifts`, { headers: authHeaders() });
+      if (res.ok) setShifts(await res.json());
     } catch {}
   };
 
   useEffect(() => {
+    if (!authToken || scanTokenFromUrl) return;
+    fetchCompanyProfile();
     fetchQR();
     fetchLogs();
     fetchEmployees();
@@ -117,9 +181,40 @@ function App() {
       clearInterval(timer);
       clearInterval(logInterval);
     };
-  }, []);
+  }, [authToken]);
 
-const getDeviceId = () => {
+  const handleAuthSubmit = async (e) => {
+    e.preventDefault();
+    setAuthLoading(true);
+    try {
+      const endpoint = authMode === "login" ? "/auth/login" : "/auth/register";
+      const body =
+        authMode === "login"
+          ? { email: authEmail, password: authPassword }
+          : { company_name: authName, email: authEmail, password: authPassword };
+
+      const res = await fetch(`${API_URL}${endpoint}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.detail || "İşlem başarısız", "error");
+      } else {
+        localStorage.setItem("shiftx_token", data.token);
+        setAuthToken(data.token);
+        setCompany(data.company);
+        showToast(authMode === "login" ? "Hoş geldiniz!" : "Şirketiniz oluşturuldu!");
+      }
+    } catch {
+      showToast("Sunucuya bağlanılamadı.", "error");
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const getDeviceId = () => {
     let id = localStorage.getItem("shiftx_device_id");
     if (!id) {
       id = "dev_" + Math.random().toString(36).substring(2) + Date.now().toString(36);
@@ -129,9 +224,8 @@ const getDeviceId = () => {
   };
 
   const handleMobileScan = async () => {
-    if (!selectedEmpId || !scanTokenFromUrl) return;
+    if (!mobileEmpId || !scanTokenFromUrl || !companyIdFromUrl) return;
     setMobileLoading(true);
-
     const deviceId = getDeviceId();
 
     const sendScan = async (lat = null, lng = null) => {
@@ -140,7 +234,8 @@ const getDeviceId = () => {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            employee_id: Number(selectedEmpId),
+            company_id: Number(companyIdFromUrl),
+            employee_id: Number(mobileEmpId),
             token: scanTokenFromUrl,
             device_id: deviceId,
             lat,
@@ -154,7 +249,7 @@ const getDeviceId = () => {
           setMobileStatus({ ok: false, msg: data.detail || "QR süresi dolmuş veya geçersiz!" });
         }
       } catch {
-        setMobileStatus({ ok: false, msg: "Sunucuya bağlanılamadı. Aynı Wi-Fi'da olduğunuzdan emin olun." });
+        setMobileStatus({ ok: false, msg: "Sunucuya bağlanılamadı." });
       } finally {
         setMobileLoading(false);
       }
@@ -176,7 +271,7 @@ const getDeviceId = () => {
     if (!newEmpName.trim()) return;
     const res = await fetch(`${API_URL}/employees`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: authHeaders(),
       body: JSON.stringify({
         full_name: newEmpName.trim(),
         shift_id: newEmpShift ? Number(newEmpShift) : null,
@@ -191,7 +286,10 @@ const getDeviceId = () => {
   };
 
   const handleDeleteEmployee = async (id) => {
-    await fetch(`${API_URL}/employees/${id}`, { method: "DELETE" });
+    await fetch(`${API_URL}/employees/${id}`, {
+      method: "DELETE",
+      headers: authHeaders(),
+    });
     fetchEmployees();
     fetchLogs();
     showToast("Personel silindi");
@@ -202,7 +300,7 @@ const getDeviceId = () => {
     if (!newShiftName.trim()) return;
     const res = await fetch(`${API_URL}/shifts`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: authHeaders(),
       body: JSON.stringify({
         name: newShiftName.trim(),
         start_time: newShiftStart,
@@ -218,18 +316,25 @@ const getDeviceId = () => {
   };
 
   const handleDeleteShift = async (id) => {
-    await fetch(`${API_URL}/shifts/${id}`, { method: "DELETE" });
+    await fetch(`${API_URL}/shifts/${id}`, {
+      method: "DELETE",
+      headers: authHeaders(),
+    });
     fetchShifts();
     fetchEmployees();
     showToast("Vardiya silindi");
   };
 
   const handleTestScan = async () => {
-    if (!selectedEmpId || !token) return;
+    if (!selectedEmpId || !token || !company) return;
     const res = await fetch(`${API_URL}/scan`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ employee_id: Number(selectedEmpId), token }),
+      body: JSON.stringify({
+        company_id: company.id,
+        employee_id: Number(selectedEmpId),
+        token,
+      }),
     });
     const data = await res.json();
     if (res.ok) {
@@ -240,11 +345,63 @@ const getDeviceId = () => {
     }
   };
 
-  const isExpiring = remaining <= 6;
-  const progress = (remaining / 30) * 100;
-  const scanUrl = `${window.location.origin}/?scan=${token}`;
-  const inCount = logs.filter((l) => l.action === "Giriş").length;
-  const outCount = logs.filter((l) => l.action === "Çıkış").length;
+  const handleExportExcel = async () => {
+    try {
+      const res = await fetch(`${API_URL}/export/excel`, {
+        headers: { Authorization: `Bearer ${authToken}` },
+      });
+      if (!res.ok) throw new Error();
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `ShiftX_${(company?.name || "Puantaj").replace(/\s+/g, "_")}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+      showToast("Excel indirildi");
+    } catch {
+      showToast("Excel indirilemedi", "error");
+    }
+  };
+
+  const handleSaveSettings = async (e) => {
+    e.preventDefault();
+    const res = await fetch(`${API_URL}/company/settings`, {
+      method: "PUT",
+      headers: authHeaders(),
+      body: JSON.stringify({
+        name: setName.trim(),
+        office_lat: parseFloat(setLat),
+        office_lng: parseFloat(setLng),
+        max_distance_meters: parseInt(setDist, 10),
+      }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setCompany((prev) => ({ ...prev, ...data }));
+      showToast("Şirket ayarları kaydedildi");
+    } else {
+      showToast("Ayarlar kaydedilemedi", "error");
+    }
+  };
+
+  const handleGetMyLocation = () => {
+    if (!navigator.geolocation) {
+      showToast("Tarayıcınız konum desteklemiyor", "error");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setSetLat(pos.coords.latitude.toFixed(6));
+        setSetLng(pos.coords.longitude.toFixed(6));
+        showToast("Konumunuz alındı! Kaydet'e basın.");
+      },
+      () => showToast("Konum izni alınamadı", "error"),
+      { enableHighAccuracy: true }
+    );
+  };
 
   const inputStyle = {
     padding: "11px 14px",
@@ -257,7 +414,7 @@ const getDeviceId = () => {
     outline: "none",
   };
 
-  // 1) TELEFONLA QR OKUTULDUĞUNDA AÇILAN MOBİL EKRAN
+  // 1) TELEFONLA QR OKUTULDUĞUNDA AÇILAN MOBİL EKRAN (Public)
   if (scanTokenFromUrl) {
     return (
       <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "20px" }}>
@@ -272,7 +429,7 @@ const getDeviceId = () => {
             Shift<span style={{ color: "var(--accent)" }}>X</span> Mobil
           </h1>
           <p style={{ fontSize: "13px", color: "var(--text-muted)", marginBottom: "24px" }}>
-            QR doğrulandı • Personelinizi seçip onaylayın
+            QR doğrulandı • Personel ID'nizi girip onaylayın
           </p>
 
           {mobileStatus ? (
@@ -285,7 +442,7 @@ const getDeviceId = () => {
                     {mobileStatus.data.action} Başarılı • {mobileStatus.data.time}
                   </div>
                   <div style={{ fontSize: "13px", color: "var(--text-muted)", marginTop: "4px" }}>
-                    Durum: {mobileStatus.data.status}
+                    {mobileStatus.data.company} • {mobileStatus.data.status}
                   </div>
                 </>
               ) : (
@@ -299,20 +456,16 @@ const getDeviceId = () => {
             </div>
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-              <select
-                value={selectedEmpId}
-                onChange={(e) => setSelectedEmpId(e.target.value)}
-                style={{ padding: "14px", borderRadius: "14px", border: "1px solid var(--card-border)", background: "var(--item-bg)", color: "var(--text)", fontSize: "15px", fontWeight: 600 }}
-              >
-                {employees.length === 0 && <option value="">Personel bulunamadı</option>}
-                {employees.map((e) => (
-                  <option key={e.id} value={e.id} style={{ color: "#000" }}>{e.full_name}</option>
-                ))}
-              </select>
-
+              <input
+                type="number"
+                placeholder="Personel ID (ör. 1)"
+                value={mobileEmpId}
+                onChange={(e) => setMobileEmpId(e.target.value)}
+                style={{ ...inputStyle, padding: "14px", fontSize: "15px", textAlign: "center" }}
+              />
               <button
                 onClick={handleMobileScan}
-                disabled={mobileLoading || employees.length === 0}
+                disabled={mobileLoading || !mobileEmpId}
                 style={{ padding: "15px", borderRadius: "14px", border: "none", background: "linear-gradient(135deg, #10b981 0%, #059669 100%)", color: "#fff", fontSize: "16px", fontWeight: 700, cursor: "pointer", boxShadow: "0 10px 25px rgba(16, 185, 129, 0.35)" }}
               >
                 {mobileLoading ? "Kaydediliyor..." : "Giriş / Çıkış Yap"}
@@ -324,7 +477,93 @@ const getDeviceId = () => {
     );
   }
 
-  // 2) TAM EKRAN KİOSK MODU
+  // 2) GİRİŞ / KAYIT EKRANI (Token yoksa)
+  if (!authToken) {
+    return (
+      <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "20px" }}>
+        {toast && (
+          <div className="glass-card" style={{ position: "fixed", bottom: "20px", right: "20px", padding: "14px 20px", display: "flex", alignItems: "center", gap: "10px", zIndex: 1000, borderColor: toast.type === "error" ? "var(--danger)" : "var(--accent)", fontSize: "14px", fontWeight: 600 }}>
+            <CheckCircle2 size={18} color={toast.type === "error" ? "var(--danger)" : "var(--accent)"} />
+            {toast.msg}
+          </div>
+        )}
+        <div className="glass-card" style={{ width: "100%", maxWidth: "420px", padding: "36px 28px" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "12px", marginBottom: "24px" }}>
+            <div style={{ width: "48px", height: "48px", borderRadius: "14px", background: "linear-gradient(135deg, #10b981 0%, #059669 100%)", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 0 24px rgba(16, 185, 129, 0.4)" }}>
+              <ShieldCheck size={26} color="#fff" />
+            </div>
+            <div>
+              <div style={{ fontSize: "26px", fontWeight: 800, letterSpacing: "-0.5px" }}>
+                Shift<span style={{ color: "var(--accent)" }}>X</span>
+              </div>
+              <div style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: 600 }}>MULTI-TENANT SAAS</div>
+            </div>
+          </div>
+
+          <div style={{ display: "flex", gap: "8px", marginBottom: "20px", background: "var(--item-bg)", padding: "4px", borderRadius: "12px" }}>
+            <button
+              type="button"
+              onClick={() => setAuthMode("login")}
+              style={{ flex: 1, padding: "10px", borderRadius: "10px", border: "none", fontWeight: 700, cursor: "pointer", background: authMode === "login" ? "var(--accent)" : "transparent", color: authMode === "login" ? "#fff" : "var(--text-muted)" }}
+            >
+              Giriş Yap
+            </button>
+            <button
+              type="button"
+              onClick={() => setAuthMode("register")}
+              style={{ flex: 1, padding: "10px", borderRadius: "10px", border: "none", fontWeight: 700, cursor: "pointer", background: authMode === "register" ? "var(--accent)" : "transparent", color: authMode === "register" ? "#fff" : "var(--text-muted)" }}
+            >
+              Kayıt Ol
+            </button>
+          </div>
+
+          <form onSubmit={handleAuthSubmit} style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+            {authMode === "register" && (
+              <input
+                type="text"
+                placeholder="Şirket / İşletme Adı"
+                value={authName}
+                onChange={(e) => setAuthName(e.target.value)}
+                required
+                style={inputStyle}
+              />
+            )}
+            <input
+              type="email"
+              placeholder="E-posta Adresi"
+              value={authEmail}
+              onChange={(e) => setAuthEmail(e.target.value)}
+              required
+              style={inputStyle}
+            />
+            <input
+              type="password"
+              placeholder="Şifre"
+              value={authPassword}
+              onChange={(e) => setAuthPassword(e.target.value)}
+              required
+              style={inputStyle}
+            />
+            <button
+              type="submit"
+              disabled={authLoading}
+              style={{ marginTop: "6px", padding: "13px", borderRadius: "12px", border: "none", background: "linear-gradient(135deg, #10b981 0%, #059669 100%)", color: "#fff", fontSize: "15px", fontWeight: 700, cursor: "pointer" }}
+            >
+              {authLoading ? "İşleniyor..." : authMode === "login" ? "Panele Giriş Yap" : "Şirket Hesabı Oluştur"}
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  const isExpiring = remaining <= 6;
+  const progress = (remaining / 30) * 100;
+  const scanUrl = `${window.location.origin}/?scan=${token}&company=${company?.id || ""}`;
+  const inCount = logs.filter((l) => l.action === "Giriş").length;
+  const outCount = logs.filter((l) => l.action === "Çıkış").length;
+
+  // 3) TAM EKRAN KİOSK MODU
   if (kiosk) {
     return (
       <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "24px", position: "relative" }}>
@@ -335,7 +574,7 @@ const getDeviceId = () => {
         <div style={{ display: "flex", alignItems: "center", gap: "12px", marginBottom: "18px" }}>
           <div className="live-dot" style={{ background: connected ? "var(--accent)" : "var(--danger)" }} />
           <span style={{ fontSize: "14px", fontWeight: 700, letterSpacing: "2px", textTransform: "uppercase", color: "var(--text-muted)" }}>
-            Shift<span style={{ color: "var(--accent)" }}>X</span> • Kiosk Terminali
+            {company?.name || "ShiftX"} • Kiosk Terminali
           </span>
         </div>
 
@@ -361,7 +600,7 @@ const getDeviceId = () => {
     );
   }
 
-  // 3) ANA YÖNETİM PANELİ
+  // 4) ANA YÖNETİM PANELİ
   return (
     <div className="app-shell">
       {toast && (
@@ -381,7 +620,7 @@ const getDeviceId = () => {
               <div style={{ fontSize: "20px", fontWeight: 800, letterSpacing: "-0.5px" }}>
                 Shift<span style={{ color: "var(--accent)", textShadow: "0 0 18px var(--accent-glow)" }}>X</span>
               </div>
-              <div style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: 600 }}>ENTERPRISE SUITE</div>
+              <div style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: 600 }}>{company?.name || "SAAS PANEL"}</div>
             </div>
           </div>
 
@@ -390,19 +629,25 @@ const getDeviceId = () => {
             <button className={`nav-btn ${tab === "logs" ? "active" : ""}`} onClick={() => setTab("logs")}><Activity size={18} /> Canlı Akış</button>
             <button className={`nav-btn ${tab === "staff" ? "active" : ""}`} onClick={() => setTab("staff")}><Users size={18} /> Personeller</button>
             <button className={`nav-btn ${tab === "shifts" ? "active" : ""}`} onClick={() => setTab("shifts")}><CalendarClock size={18} /> Vardiyalar</button>
+            <button className={`nav-btn ${tab === "settings" ? "active" : ""}`} onClick={() => setTab("settings")}><Settings size={18} /> Şirket Ayarları</button>
           </nav>
         </div>
 
-        <div className="glass-card" style={{ padding: "14px 16px", borderRadius: "16px", marginTop: "16px" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12px", fontWeight: 700 }}>
-            <div className="live-dot" style={{ background: connected ? "var(--accent)" : "var(--danger)" }} />
-            <span style={{ color: connected ? "var(--accent)" : "var(--danger)" }}>
-              {connected ? "Sunucu Çevrimiçi" : "Bağlantı Koptu"}
-            </span>
+        <div style={{ display: "flex", flexDirection: "column", gap: "10px", marginTop: "16px" }}>
+          <div className="glass-card" style={{ padding: "14px 16px", borderRadius: "16px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12px", fontWeight: 700 }}>
+              <div className="live-dot" style={{ background: connected ? "var(--accent)" : "var(--danger)" }} />
+              <span style={{ color: connected ? "var(--accent)" : "var(--danger)" }}>
+                {connected ? "Sunucu Çevrimiçi" : "Bağlantı Koptu"}
+              </span>
+            </div>
+            <div style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "4px" }}>
+              {employees.length} Personel • {shifts.length} Vardiya
+            </div>
           </div>
-          <div style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "4px" }}>
-            {employees.length} Personel • {shifts.length} Vardiya
-          </div>
+          <button onClick={handleLogout} className="icon-btn" style={{ justifyContent: "center", color: "var(--danger)" }}>
+            <LogOut size={15} /> Çıkış Yap
+          </button>
         </div>
       </aside>
 
@@ -414,6 +659,7 @@ const getDeviceId = () => {
               {tab === "logs" && "Canlı Giriş / Çıkış Akışı"}
               {tab === "staff" && "Personel Yönetimi"}
               {tab === "shifts" && "Vardiya & Mesai Planı"}
+              {tab === "settings" && "Şirket & Konum Ayarları"}
             </h1>
             <p style={{ fontSize: "13px", color: "var(--text-muted)", marginTop: "2px" }}>
               {now.toLocaleDateString("tr-TR", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
@@ -484,7 +730,7 @@ const getDeviceId = () => {
                 <select value={selectedEmpId} onChange={(e) => setSelectedEmpId(e.target.value)} style={{ ...inputStyle, flex: 1, fontSize: "13px" }}>
                   {employees.length === 0 && <option value="">Önce personel ekle</option>}
                   {employees.map((e) => (
-                    <option key={e.id} value={e.id} style={{ color: "#000" }}>{e.full_name}</option>
+                    <option key={e.id} value={e.id} style={{ color: "#000" }}>{e.full_name} (ID: {e.id})</option>
                   ))}
                 </select>
                 <button onClick={handleTestScan} disabled={employees.length === 0} className="icon-btn" style={{ background: "var(--accent)", color: "#fff", borderColor: "var(--accent)" }}>
@@ -538,9 +784,9 @@ const getDeviceId = () => {
           <div className="glass-card" style={{ padding: "24px" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "18px", flexWrap: "wrap", gap: "12px" }}>
               <h2 style={{ fontSize: "18px", fontWeight: 700 }}>Bugünkü Tüm Giriş / Çıkış Kayıtları</h2>
-              <a href={`${API_URL}/export/excel`} className="icon-btn" style={{ background: "var(--accent)", color: "#fff", borderColor: "var(--accent)", textDecoration: "none" }}>
+              <button onClick={handleExportExcel} className="icon-btn" style={{ background: "var(--accent)", color: "#fff", borderColor: "var(--accent)" }}>
                 <Download size={16} /> Excel İndir (.xlsx)
-              </a>
+              </button>
             </div>
             {logs.length === 0 ? (
               <p style={{ color: "var(--text-muted)" }}>Henüz kayıt yok.</p>
@@ -579,7 +825,7 @@ const getDeviceId = () => {
                 {employees.map((e) => (
                   <div key={e.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "14px 16px", borderRadius: "14px", background: "var(--item-bg)", border: "1px solid var(--card-border)" }}>
                     <div>
-                      <div style={{ fontWeight: 700 }}>{e.full_name}</div>
+                      <div style={{ fontWeight: 700 }}>{e.full_name} <span style={{ fontSize: "12px", color: "var(--accent)", fontFamily: "'JetBrains Mono', monospace" }}>#{e.id}</span></div>
                       <div style={{ fontSize: "12px", color: "var(--text-muted)" }}>Vardiya: {e.shift_name}</div>
                     </div>
                     <button onClick={() => handleDeleteEmployee(e.id)} className="icon-btn" style={{ padding: "8px 12px", color: "var(--danger)" }}>
@@ -623,6 +869,39 @@ const getDeviceId = () => {
               </div>
             </div>
           </div>
+        )}
+
+        {tab === "settings" && (
+          <form onSubmit={handleSaveSettings} className="glass-card" style={{ padding: "24px", maxWidth: "560px", display: "flex", flexDirection: "column", gap: "14px" }}>
+            <h2 style={{ fontSize: "18px", fontWeight: 700 }}>İş Yeri & GPS Geofencing Ayarları</h2>
+            <p style={{ fontSize: "13px", color: "var(--text-muted)" }}>
+              Personeller yalnızca belirlediğiniz koordinatın mesafe limiti içindeyse QR okutabilir.
+            </p>
+            <label style={{ fontSize: "12px", fontWeight: 600, color: "var(--text-muted)" }}>Şirket Adı</label>
+            <input type="text" value={setName} onChange={(e) => setSetName(e.target.value)} style={inputStyle} required />
+
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+              <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                <label style={{ fontSize: "12px", fontWeight: 600, color: "var(--text-muted)" }}>Enlem (Latitude)</label>
+                <input type="text" value={setLat} onChange={(e) => setSetLat(e.target.value)} style={inputStyle} required />
+              </div>
+              <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                <label style={{ fontSize: "12px", fontWeight: 600, color: "var(--text-muted)" }}>Boylam (Longitude)</label>
+                <input type="text" value={setLng} onChange={(e) => setSetLng(e.target.value)} style={inputStyle} required />
+              </div>
+            </div>
+
+            <button type="button" onClick={handleGetMyLocation} className="icon-btn" style={{ justifyContent: "center" }}>
+              <MapPin size={16} color="var(--accent)" /> Şu Anki Konumumu Al
+            </button>
+
+            <label style={{ fontSize: "12px", fontWeight: 600, color: "var(--text-muted)" }}>İzin Verilen Mesafe Limiti (Metre)</label>
+            <input type="number" value={setDist} onChange={(e) => setSetDist(e.target.value)} style={inputStyle} required />
+
+            <button type="submit" className="icon-btn" style={{ justifyContent: "center", background: "var(--accent)", color: "#fff", borderColor: "var(--accent)", padding: "13px" }}>
+              Ayarları Kaydet
+            </button>
+          </form>
         )}
       </main>
     </div>
