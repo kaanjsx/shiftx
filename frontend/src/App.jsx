@@ -1,3 +1,4 @@
+import LandingPage from "./LandingPage";
 import { useState, useEffect } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import {
@@ -63,6 +64,7 @@ function App() {
   const [authToken, setAuthToken] = useState(localStorage.getItem("shiftx_token") || "");
   const [company, setCompany] = useState(null);
   const [authLoading, setAuthLoading] = useState(false);
+  const [showTerminalLogin, setShowTerminalLogin] = useState(false);
 
   const [tab, setTab] = useState("qr");
   const [kiosk, setKiosk] = useState(false);
@@ -1136,7 +1138,19 @@ function App() {
     );
   }
 
-  // 2) TEK KODLA QR TERMİNALİ GİRİŞİ (Token yoksa)
+  // 2) VIP 3D TANITIM SAYFASI (Token yoksa ve henüz terminal girişine tıklanmadıysa)
+  if (!authToken && !showTerminalLogin) {
+    return (
+      <LandingPage
+        onEnterTerminal={() => setShowTerminalLogin(true)}
+        onEnterPortal={() => {
+          window.location.href = "/?portal=true";
+        }}
+      />
+    );
+  }
+
+  // 2.5) TEK KODLA QR TERMİNALİ GİRİŞİ (Token yoksa)
   if (!authToken) {
     return (
       <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "20px" }}>
