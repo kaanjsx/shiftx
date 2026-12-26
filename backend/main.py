@@ -92,6 +92,9 @@ def _get_company_by_license(key_str: str, db: Session) -> Company:
     return company
 
 # --- Şemalar ---
+class TerminalLoginRequest(BaseModel):
+    license_key: str
+
 class RegisterRequest(BaseModel):
     company_name: str
     email: str
@@ -157,6 +160,50 @@ class ShiftCreate(BaseModel):
 @app.get("/")
 def root():
     return {"message": "ShiftX Multi-Tenant SaaS API Çalışıyor"}
+
+# --- Tek Kodla QR Terminali Girişi ---
+@app.post("/auth/terminal")
+def terminal_login(data: TerminalLoginRequest, db: Session = Depends(get_db)):
+    key_str = data.license_key.strip().upper()
+    lic = db.query(LicenseKey).filter(LicenseKey.key == key_str).first()
+    if not lic:
+        raise HTTPException(status_code=404, detail="Geçersiz lisans kodu!")
+
+    company = None
+    if lic.used_by_company:
+        company = db.query(Company).filter(Company.name == lic.used_by_company).first()
+    if not company and getattr(lic, "target_company_name", None):
+        company = db.query(Company).filter(Company.name == lic.target_company_name).first()
+
+    if not company:
+        comp_name = (getattr(lic, "target_company_name", None) or "ShiftX Şirket").strip()
+        auto_email = f"{key_str.lower()}@terminal.shiftx.local"
+        company = Company(
+            name=comp_name,
+            email=auto_email,
+            password_hash=hash_password(secrets.token_hex(16)),
+            qr_secret=pyotp.random_base32(),
+        )
+        db.add(company)
+        db.commit()
+        db.refresh(company)
+
+        lic.is_used = 1
+        lic.used_by_company = company.name
+        db.commit()
+
+    token = create_token(company.id, company.email)
+    return {
+        "token": token,
+        "company": {
+            "id": company.id,
+            "name": company.name,
+            "email": company.email,
+            "office_lat": company.office_lat,
+            "office_lng": company.office_lng,
+            "max_distance_meters": company.max_distance_meters,
+        },
+    }
 
 # --- Kimlik Doğrulama (Auth) ---
 @app.post("/auth/register")
