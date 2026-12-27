@@ -34,6 +34,8 @@ export default function LandingPage({ onEnterTerminal, onEnterPortal }) {
   const [contactSent, setContactSent] = useState(false);
   const [form, setForm] = useState({ name: "", company: "", phone: "", count: "10-50", message: "" });
 
+  const WHATSAPP_NUMBER = "905XXXXXXXXX"; // Örn: 905321234567 (+ ve boşluk olmadan)
+
   useEffect(() => {
     const t = setInterval(() => {
       setDemoTimer((prev) => (prev <= 1 ? 30 : prev - 1));
@@ -43,6 +45,21 @@ export default function LandingPage({ onEnterTerminal, onEnterPortal }) {
 
   const handleContact = (e) => {
     e.preventDefault();
+    const text = [
+      "Merhaba, ShiftX PDKS için teklif/demo talep ediyorum.",
+      "",
+      `Ad Soyad: ${form.name}`,
+      `Telefon: ${form.phone}`,
+      `Şirket / İşletme: ${form.company}`,
+      `Personel Sayısı: ${form.count}`,
+      form.message ? `Not: ${form.message}` : null,
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+    const url = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
+    window.open(url, "_blank", "noopener,noreferrer");
+
     setContactSent(true);
     setForm({ name: "", company: "", phone: "", count: "10-50", message: "" });
     setTimeout(() => setContactSent(false), 5000);
@@ -875,7 +892,7 @@ export default function LandingPage({ onEnterTerminal, onEnterPortal }) {
             <h3 style={{ fontSize: "19px", fontWeight: 700, marginBottom: "4px" }}>Demo & Teklif Talep Formu</h3>
             {contactSent && (
               <div style={{ padding: "11px 14px", borderRadius: "10px", background: "rgba(16,185,129,0.14)", border: "1px solid rgba(16,185,129,0.35)", color: "#34d399", fontSize: "13px", fontWeight: 600 }}>
-                Talebiniz alındı! Ekibimiz en kısa sürede sizinle iletişime geçecek.
+                WhatsApp açılıyor... Mesajı göndererek talebinizi tamamlayabilirsiniz.
               </div>
             )}
             <div className="lp-form-row">
