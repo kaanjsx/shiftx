@@ -23,6 +23,9 @@ import {
   Zap,
   Lock,
   Menu,
+  Calculator,
+  MessageCircle,
+  Play,
 } from "lucide-react";
 
 export default function LandingPage({ onEnterTerminal, onEnterPortal }) {
@@ -32,6 +35,8 @@ export default function LandingPage({ onEnterTerminal, onEnterPortal }) {
   const [openFaq, setOpenFaq] = useState(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [contactSent, setContactSent] = useState(false);
+  const [demoModalOpen, setDemoModalOpen] = useState(false);
+  const [staffCount, setStaffCount] = useState(25);
   const [form, setForm] = useState({ name: "", company: "", phone: "", count: "10-50", message: "" });
 
   const WHATSAPP_NUMBER = "905XXXXXXXXX"; // Örn: 905321234567 (+ ve boşluk olmadan)
@@ -42,6 +47,11 @@ export default function LandingPage({ onEnterTerminal, onEnterPortal }) {
     }, 1000);
     return () => clearInterval(t);
   }, []);
+
+  const openWhatsApp = (text) => {
+    const url = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
+    window.open(url, "_blank", "noopener,noreferrer");
+  };
 
   const handleContact = (e) => {
     e.preventDefault();
@@ -57,12 +67,25 @@ export default function LandingPage({ onEnterTerminal, onEnterPortal }) {
       .filter(Boolean)
       .join("\n");
 
-    const url = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
-    window.open(url, "_blank", "noopener,noreferrer");
-
+    openWhatsApp(text);
     setContactSent(true);
     setForm({ name: "", company: "", phone: "", count: "10-50", message: "" });
     setTimeout(() => setContactSent(false), 5000);
+  };
+
+  const handlePlanSelect = (plan) => {
+    const price = billing === "yearly" ? plan.yearly : plan.monthly;
+    const period = billing === "yearly" ? "Yıllık (%20 İndirimli)" : "Aylık";
+    const text = [
+      "Merhaba, ShiftX PDKS paket başvurusu yapmak istiyorum.",
+      "",
+      `Seçilen Paket: ${plan.name}`,
+      `Ödeme Periyodu: ${period}`,
+      `Fiyat: ${price}₺ / ay`,
+      "",
+      "Kurulum ve lisans kodu hakkında bilgi alabilir miyim?",
+    ].join("\n");
+    openWhatsApp(text);
   };
 
   const scrollTo = (id) => {
@@ -70,13 +93,36 @@ export default function LandingPage({ onEnterTerminal, onEnterPortal }) {
     document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
   };
 
+  // Tasarruf Hesaplayıcı (1. Özellik)
+  const traditionalCost =
+    18500 + Math.ceil(staffCount / 25) * 6500 + staffCount * 120; // cihaz + montaj + yıllık kart/bakım
+  const shiftxPlan =
+    staffCount <= 10
+      ? { name: "Başlangıç", yearlyMonthly: 390 }
+      : staffCount <= 50
+      ? { name: "Profesyonel", yearlyMonthly: 790 }
+      : { name: "Kurumsal", yearlyMonthly: 1590 };
+  const shiftxYearlyCost = shiftxPlan.yearlyMonthly * 12;
+  const totalSavings = Math.max(0, traditionalCost - shiftxYearlyCost);
+
   const navItems = [
     ["nasil-calisir", "Nasıl Çalışır?"],
     ["ozellikler", "Özellikler"],
-    ["karsilastirma", "Karşılaştır"],
+    ["hesaplayici", "Hesaplayıcı"],
     ["fiyatlar", "Fiyatlar"],
     ["sss", "SSS"],
     ["iletisim", "İletişim"],
+  ];
+
+  const sectors = [
+    "Restoran & Kafe Zincirleri",
+    "Fabrika & Üretim Tesisleri",
+    "Lojistik & Kargo Depoları",
+    "Klinik & Sağlık Merkezleri",
+    "Ajans & Teknoloji Ofisleri",
+    "Zincir Mağaza & Perakende",
+    "İnşaat & Şantiye Ekipleri",
+    "Güzellik & Spor Salonları",
   ];
 
   const plans = [
@@ -168,25 +214,37 @@ export default function LandingPage({ onEnterTerminal, onEnterPortal }) {
         overflowX: "hidden",
       }}
     >
-      {/* RESPONSIVE CSS */}
+      {/* RESPONSIVE + MARQUEE CSS */}
       <style>{`
         .lp-desktop-nav { display: flex; gap: 22px; font-size: 13px; font-weight: 600; color: #cbd5e1; }
         .lp-desktop-actions { display: flex; align-items: center; gap: 10px; }
         .lp-mobile-toggle { display: none; }
-        .lp-section { max-width: 1200px; margin: 0 auto; padding: 76px 24px; }
+        .lp-section { max-width: 1200px; margin: 0 auto; padding: 72px 24px; }
         .lp-hero-grid { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 48px; align-items: center; }
         .lp-hero-btns { display: flex; gap: 12px; flex-wrap: wrap; }
         .lp-form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
         .lp-compare-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; border-radius: 20px; }
         .lp-compare-inner { min-width: 560px; }
         .lp-stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; text-align: center; }
+        .lp-calc-grid { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 32px; align-items: center; }
         .lp-footer-inner { max-width: 1200px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; font-size: 13px; }
+
+        .lp-marquee-wrap { overflow: hidden; white-space: nowrap; position: relative; }
+        .lp-marquee-track { display: inline-flex; gap: 14px; animation: lpMarquee 26s linear infinite; }
+        .lp-marquee-wrap:hover .lp-marquee-track { animation-play-state: paused; }
+        @keyframes lpMarquee {
+          0% { transform: translateX(0); }
+          100% { transform: translateX(-50%); }
+        }
+
+        .lp-range { -webkit-appearance: none; appearance: none; width: 100%; height: 8px; border-radius: 999px; background: rgba(255,255,255,0.12); outline: none; }
+        .lp-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 22px; height: 22px; border-radius: 50%; background: #10b981; cursor: pointer; box-shadow: 0 0 14px rgba(16,185,129,0.65); border: 2px solid #fff; }
 
         @media (max-width: 900px) {
           .lp-desktop-nav, .lp-desktop-actions { display: none; }
           .lp-mobile-toggle { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 10px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); color: #fff; cursor: pointer; }
-          .lp-hero-grid { grid-template-columns: 1fr; gap: 36px; }
-          .lp-section { padding: 52px 16px; }
+          .lp-hero-grid, .lp-calc-grid { grid-template-columns: 1fr; gap: 28px; }
+          .lp-section { padding: 50px 16px; }
           .lp-stats-grid { grid-template-columns: repeat(2, 1fr); gap: 18px; }
         }
 
@@ -257,8 +315,8 @@ export default function LandingPage({ onEnterTerminal, onEnterPortal }) {
           </nav>
 
           <div className="lp-desktop-actions">
-            <button onClick={onEnterPortal} className="icon-btn" style={{ padding: "9px 15px", fontSize: "13px" }}>
-              Rapor Paneli
+            <button onClick={() => setDemoModalOpen(true)} className="icon-btn" style={{ padding: "9px 14px", fontSize: "13px" }}>
+              <Play size={14} color="#38bdf8" /> Ücretsiz Dene
             </button>
             <button
               onClick={onEnterTerminal}
@@ -318,11 +376,11 @@ export default function LandingPage({ onEnterTerminal, onEnterPortal }) {
             ))}
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", marginTop: "8px" }}>
               <button
-                onClick={() => { setMobileMenuOpen(false); onEnterPortal(); }}
+                onClick={() => { setMobileMenuOpen(false); setDemoModalOpen(true); }}
                 className="icon-btn"
                 style={{ justifyContent: "center", padding: "11px" }}
               >
-                Rapor Paneli
+                Ücretsiz Dene
               </button>
               <button
                 onClick={() => { setMobileMenuOpen(false); onEnterTerminal(); }}
@@ -395,7 +453,7 @@ export default function LandingPage({ onEnterTerminal, onEnterPortal }) {
 
             <div className="lp-hero-btns">
               <button
-                onClick={() => scrollTo("fiyatlar")}
+                onClick={() => setDemoModalOpen(true)}
                 style={{
                   display: "inline-flex",
                   alignItems: "center",
@@ -411,14 +469,14 @@ export default function LandingPage({ onEnterTerminal, onEnterPortal }) {
                   boxShadow: "0 12px 30px rgba(16, 185, 129, 0.3)",
                 }}
               >
-                Paketleri İncele <ArrowRight size={18} />
+                7 Gün Ücretsiz Dene <ArrowRight size={18} />
               </button>
               <button
-                onClick={onEnterTerminal}
+                onClick={() => scrollTo("fiyatlar")}
                 className="icon-btn"
                 style={{ padding: "14px 22px", fontSize: "15px", borderRadius: "12px" }}
               >
-                <QrCode size={18} color="#38bdf8" /> QR Terminali Başlat
+                Paketleri İncele
               </button>
             </div>
 
@@ -587,8 +645,36 @@ export default function LandingPage({ onEnterTerminal, onEnterPortal }) {
         </div>
       </section>
 
+      {/* SEKTÖR / GÜVEN ŞERİDİ (3. ÖZELLİK) */}
+      <section style={{ borderTop: "1px solid rgba(255,255,255,0.06)", borderBottom: "1px solid rgba(255,255,255,0.06)", background: "rgba(15,23,42,0.5)", padding: "16px 0" }}>
+        <div className="lp-marquee-wrap">
+          <div className="lp-marquee-track">
+            {[...sectors, ...sectors].map((s, i) => (
+              <span
+                key={i}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "8px",
+                  padding: "8px 18px",
+                  borderRadius: "999px",
+                  background: "rgba(255,255,255,0.04)",
+                  border: "1px solid rgba(255,255,255,0.08)",
+                  fontSize: "13px",
+                  fontWeight: 600,
+                  color: "#cbd5e1",
+                }}
+              >
+                <span style={{ width: "6px", height: "6px", borderRadius: "50%", background: i % 2 === 0 ? "#10b981" : "#38bdf8" }} />
+                {s}
+              </span>
+            ))}
+          </div>
+        </div>
+      </section>
+
       {/* İSTATİSTİK BANDI */}
-      <section style={{ borderTop: "1px solid rgba(255,255,255,0.06)", borderBottom: "1px solid rgba(255,255,255,0.06)", background: "rgba(15,23,42,0.45)", padding: "32px 18px" }}>
+      <section style={{ padding: "36px 18px" }}>
         <div style={{ maxWidth: "1100px", margin: "0 auto" }} className="lp-stats-grid">
           {[
             { num: "250+", label: "Aktif İşletme & Şube", color: "#38bdf8" },
@@ -605,7 +691,7 @@ export default function LandingPage({ onEnterTerminal, onEnterPortal }) {
       </section>
 
       {/* NASIL ÇALIŞIR */}
-      <section id="nasil-calisir" className="lp-section">
+      <section id="nasil-calisir" className="lp-section" style={{ paddingTop: "24px" }}>
         <div style={{ textAlign: "center", maxWidth: "600px", margin: "0 auto 40px" }}>
           <h2 style={{ fontSize: "clamp(24px, 4vw, 36px)", fontWeight: 800, letterSpacing: "-0.8px" }}>
             <span style={{ color: "#10b981" }}>3 adımda</span> hemen başlayın
@@ -663,6 +749,102 @@ export default function LandingPage({ onEnterTerminal, onEnterPortal }) {
         </div>
       </section>
 
+      {/* İNTERAKTİF TASARRUF HESAPLAYICI (1. ÖZELLİK) */}
+      <section id="hesaplayici" className="lp-section" style={{ paddingTop: "10px" }}>
+        <div
+          className="glass-card"
+          style={{
+            padding: "32px 26px",
+            borderRadius: "24px",
+            background: "linear-gradient(135deg, rgba(16,185,129,0.08) 0%, rgba(15,23,42,0.85) 55%, rgba(56,189,248,0.08) 100%)",
+            border: "1px solid rgba(16,185,129,0.28)",
+          }}
+        >
+          <div className="lp-calc-grid">
+            <div>
+              <div style={{ display: "inline-flex", alignItems: "center", gap: "6px", color: "#34d399", fontSize: "12px", fontWeight: 700, marginBottom: "10px" }}>
+                <Calculator size={15} /> İnteraktif Tasarruf Hesaplayıcı
+              </div>
+              <h2 style={{ fontSize: "clamp(22px, 3.6vw, 32px)", fontWeight: 800, letterSpacing: "-0.6px" }}>
+                ShiftX ile yılda ne kadar <span style={{ color: "#10b981" }}>tasarruf</span> edersiniz?
+              </h2>
+              <p style={{ fontSize: "14px", color: "#94a3b8", marginTop: "8px", marginBottom: "26px" }}>
+                Personel sayınızı seçin, parmak izi/kartlı cihaz maliyetiyle anlık kıyaslayın.
+              </p>
+
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "12px" }}>
+                <span style={{ fontSize: "14px", fontWeight: 600, color: "#cbd5e1" }}>Personel Sayınız</span>
+                <span style={{ fontSize: "26px", fontWeight: 900, color: "#38bdf8", fontFamily: "'JetBrains Mono', monospace" }}>
+                  {staffCount} kişi
+                </span>
+              </div>
+              <input
+                type="range"
+                min="5"
+                max="150"
+                step="5"
+                value={staffCount}
+                onChange={(e) => setStaffCount(Number(e.target.value))}
+                className="lp-range"
+              />
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11px", color: "#64748b", marginTop: "8px" }}>
+                <span>5 kişi</span>
+                <span>50 kişi</span>
+                <span>100 kişi</span>
+                <span>150 kişi</span>
+              </div>
+            </div>
+
+            <div style={{ padding: "24px", borderRadius: "18px", background: "rgba(11,17,32,0.75)", border: "1px solid rgba(255,255,255,0.08)" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: "13px", color: "#94a3b8", marginBottom: "10px" }}>
+                <span>Klasik Cihaz + Kart/Bakım (İlk Yıl)</span>
+                <span style={{ color: "#fb7185", fontWeight: 700, textDecoration: "line-through" }}>
+                  {traditionalCost.toLocaleString("tr-TR")}₺
+                </span>
+              </div>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: "13px", color: "#94a3b8", paddingBottom: "16px", borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
+                <span>ShiftX {shiftxPlan.name} (Yıllık)</span>
+                <span style={{ color: "#38bdf8", fontWeight: 700 }}>
+                  {shiftxYearlyCost.toLocaleString("tr-TR")}₺
+                </span>
+              </div>
+
+              <div style={{ marginTop: "18px", marginBottom: "18px" }}>
+                <div style={{ fontSize: "12px", color: "#94a3b8", fontWeight: 600 }}>TAHMİNİ YILLIK NET KAZANCINIZ</div>
+                <div style={{ fontSize: "clamp(28px, 5vw, 38px)", fontWeight: 900, color: "#10b981", marginTop: "4px" }}>
+                  +{totalSavings.toLocaleString("tr-TR")}₺
+                </div>
+              </div>
+
+              <button
+                onClick={() =>
+                  openWhatsApp(
+                    `Merhaba, ${staffCount} personelim için ShiftX ${shiftxPlan.name} paketiyle yıllık yaklaşık ${totalSavings.toLocaleString("tr-TR")}₺ tasarruf hesapladım. Detaylı bilgi alabilir miyim?`
+                  )
+                }
+                style={{
+                  width: "100%",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: "8px",
+                  padding: "13px",
+                  borderRadius: "12px",
+                  background: "linear-gradient(135deg, #10b981 0%, #059669 100%)",
+                  border: "none",
+                  color: "#fff",
+                  fontSize: "14px",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                }}
+              >
+                <MessageCircle size={17} /> Bu Teklifi WhatsApp'tan Al
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* KARŞILAŞTIRMA TABLOSU */}
       <section id="karsilastirma" className="lp-section" style={{ maxWidth: "960px", paddingTop: "10px" }}>
         <div style={{ textAlign: "center", marginBottom: "32px" }}>
@@ -699,7 +881,7 @@ export default function LandingPage({ onEnterTerminal, onEnterPortal }) {
         </div>
       </section>
 
-      {/* FİYATLANDIRMA */}
+      {/* FİYATLANDIRMA (5. ÖZELLİK - Doğrudan Paket Seçimli WhatsApp) */}
       <section id="fiyatlar" style={{ background: "rgba(15,23,42,0.45)", borderTop: "1px solid rgba(255,255,255,0.06)", borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
         <div className="lp-section">
           <div style={{ textAlign: "center", maxWidth: "580px", margin: "0 auto 40px" }}>
@@ -756,9 +938,13 @@ export default function LandingPage({ onEnterTerminal, onEnterPortal }) {
                     <span style={{ fontSize: "14px", color: "#94a3b8" }}>/ ay</span>
                   </div>
                   <button
-                    onClick={() => scrollTo("iletisim")}
+                    onClick={() => handlePlanSelect(p)}
                     style={{
                       width: "100%",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      gap: "8px",
                       padding: "12px",
                       borderRadius: "11px",
                       border: isPop ? "none" : "1px solid rgba(255,255,255,0.15)",
@@ -770,7 +956,7 @@ export default function LandingPage({ onEnterTerminal, onEnterPortal }) {
                       marginBottom: "22px",
                     }}
                   >
-                    Hemen Başvur
+                    <MessageCircle size={16} /> Hemen Başvur
                   </button>
                   <div style={{ display: "flex", flexDirection: "column", gap: "11px", fontSize: "13px", color: "#cbd5e1" }}>
                     {p.features.map((feat, fi) => (
@@ -931,6 +1117,81 @@ export default function LandingPage({ onEnterTerminal, onEnterPortal }) {
           </div>
         </div>
       </footer>
+
+      {/* 7 GÜN ÜCRETSİZ DENE / CANLI DEMO MODALI (4. ÖZELLİK) */}
+      {demoModalOpen && (
+        <div
+          onClick={() => setDemoModalOpen(false)}
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 100,
+            background: "rgba(2, 6, 23, 0.78)",
+            backdropFilter: "blur(10px)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "16px",
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="glass-card"
+            style={{
+              width: "100%",
+              maxWidth: "460px",
+              padding: "28px 24px",
+              borderRadius: "22px",
+              background: "#0f172a",
+              border: "1px solid rgba(56,189,248,0.35)",
+              boxShadow: "0 30px 80px rgba(0,0,0,0.6)",
+              position: "relative",
+            }}
+          >
+            <button
+              onClick={() => setDemoModalOpen(false)}
+              style={{ position: "absolute", top: "14px", right: "14px", background: "rgba(255,255,255,0.06)", border: "none", borderRadius: "9px", width: "34px", height: "34px", color: "#cbd5e1", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}
+            >
+              <X size={18} />
+            </button>
+
+            <div style={{ display: "inline-flex", alignItems: "center", gap: "6px", padding: "5px 12px", borderRadius: "999px", background: "rgba(16,185,129,0.14)", color: "#34d399", fontSize: "11px", fontWeight: 700, marginBottom: "14px" }}>
+              <Sparkles size={13} /> Anında Deneme Erişimi
+            </div>
+
+            <h3 style={{ fontSize: "22px", fontWeight: 800, marginBottom: "8px" }}>
+              ShiftX'i <span style={{ color: "#10b981" }}>7 gün ücretsiz</span> deneyin
+            </h3>
+            <p style={{ fontSize: "13.5px", color: "#94a3b8", lineHeight: 1.6, marginBottom: "22px" }}>
+              İsterseniz hemen canlı QR Terminalini veya Rapor Portalını açıp inceleyebilir, isterseniz WhatsApp'tan şirketinize özel 7 günlük deneme lisansı alabilirsiniz.
+            </p>
+
+            <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+              <button
+                onClick={() => { setDemoModalOpen(false); onEnterTerminal(); }}
+                style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "8px", padding: "13px", borderRadius: "12px", background: "linear-gradient(135deg, #10b981 0%, #059669 100%)", border: "none", color: "#fff", fontSize: "14px", fontWeight: 700, cursor: "pointer" }}
+              >
+                <QrCode size={17} /> QR Terminalini Hemen Aç
+              </button>
+              <button
+                onClick={() => { setDemoModalOpen(false); onEnterPortal(); }}
+                style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "8px", padding: "13px", borderRadius: "12px", background: "rgba(56,189,248,0.12)", border: "1px solid rgba(56,189,248,0.35)", color: "#38bdf8", fontSize: "14px", fontWeight: 700, cursor: "pointer" }}
+              >
+                <BarChart3 size={17} /> Rapor Portalını İncele
+              </button>
+              <button
+                onClick={() => {
+                  setDemoModalOpen(false);
+                  openWhatsApp("Merhaba, ShiftX PDKS için 7 günlük ücretsiz deneme lisansı almak istiyorum.");
+                }}
+                style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "8px", padding: "12px", borderRadius: "12px", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.12)", color: "#e2e8f0", fontSize: "13.5px", fontWeight: 600, cursor: "pointer" }}
+              >
+                <MessageCircle size={16} color="#10b981" /> WhatsApp'tan Deneme Lisansı İste
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
