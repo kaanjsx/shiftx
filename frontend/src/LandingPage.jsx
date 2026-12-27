@@ -114,15 +114,43 @@ export default function LandingPage({ onEnterTerminal, onEnterPortal }) {
     ["iletisim", "İletişim"],
   ];
 
-  const sectors = [
-    "Restoran & Kafe Zincirleri",
-    "Fabrika & Üretim Tesisleri",
-    "Lojistik & Kargo Depoları",
-    "Klinik & Sağlık Merkezleri",
-    "Ajans & Teknoloji Ofisleri",
-    "Zincir Mağaza & Perakende",
-    "İnşaat & Şantiye Ekipleri",
-    "Güzellik & Spor Salonları",
+const sectorCatalog = [
+    {
+      title: "Restoran & Kafe",
+      desc: "Mutfak ve salon vardiyalarını kasa tabletinden anında takip edin.",
+      tag: "3–50 Personel",
+      img: "https://images.unsplash.com/photo-1554118811-1e0d58224f24?auto=format&fit=crop&w=600&q=80",
+    },
+    {
+      title: "Fabrika & Üretim",
+      desc: "Turnike ve parmak izi maliyeti olmadan vardiya geçişleri.",
+      tag: "20–500+ Personel",
+      img: "https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?auto=format&fit=crop&w=600&q=80",
+    },
+    {
+      title: "Lojistik & Depo",
+      desc: "Saha, depo ve şoför ekiplerinde konum onaylı giriş-çıkış.",
+      tag: "Çoklu Şube",
+      img: "https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&w=600&q=80",
+    },
+    {
+      title: "Klinik & Sağlık",
+      desc: "Temassız, hijyenik ve nöbet düzenine tam uyumlu QR takip.",
+      tag: "Temassız",
+      img: "https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?auto=format&fit=crop&w=600&q=80",
+    },
+    {
+      title: "Ajans & Teknoloji",
+      desc: "Hibrit ve esnek çalışma saatlerinde otomatik anlık puantaj.",
+      tag: "Esnek Mesai",
+      img: "https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=600&q=80",
+    },
+    {
+      title: "Mağaza & Perakende",
+      desc: "Tüm şubelerin açılış ve kapanış saatlerini tek panelden görün.",
+      tag: "Zincir Mağaza",
+      img: "https://images.unsplash.com/photo-1441986300917-64674bd600d8?auto=format&fit=crop&w=600&q=80",
+    },
   ];
 
   const plans = [
@@ -645,31 +673,85 @@ export default function LandingPage({ onEnterTerminal, onEnterPortal }) {
         </div>
       </section>
 
-      {/* SEKTÖR / GÜVEN ŞERİDİ (3. ÖZELLİK) */}
-      <section style={{ borderTop: "1px solid rgba(255,255,255,0.06)", borderBottom: "1px solid rgba(255,255,255,0.06)", background: "rgba(15,23,42,0.5)", padding: "16px 0" }}>
-        <div className="lp-marquee-wrap">
-          <div className="lp-marquee-track">
-            {[...sectors, ...sectors].map((s, i) => (
-              <span
-                key={i}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: "8px",
-                  padding: "8px 18px",
-                  borderRadius: "999px",
-                  background: "rgba(255,255,255,0.04)",
-                  border: "1px solid rgba(255,255,255,0.08)",
-                  fontSize: "13px",
-                  fontWeight: 600,
-                  color: "#cbd5e1",
-                }}
-              >
-                <span style={{ width: "6px", height: "6px", borderRadius: "50%", background: i % 2 === 0 ? "#10b981" : "#38bdf8" }} />
-                {s}
-              </span>
-            ))}
+ {/* SEKTÖREL PORTFÖY / KATALOG */}
+      <section id="katalog" className="lp-section" style={{ paddingTop: "10px", paddingBottom: "48px" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: "16px", flexWrap: "wrap", marginBottom: "26px" }}>
+          <div>
+            <div style={{ fontSize: "12px", fontWeight: 700, color: "#38bdf8", letterSpacing: "0.8px", marginBottom: "6px" }}>
+              SEKTÖREL ÇÖZÜMLER
+            </div>
+            <h2 style={{ fontSize: "clamp(22px, 3.6vw, 32px)", fontWeight: 800, letterSpacing: "-0.6px" }}>
+              Her sektöre <span style={{ color: "#10b981" }}>özel kurgu</span>
+            </h2>
           </div>
+          <span style={{ fontSize: "13px", color: "#94a3b8" }}>
+            Sağa kaydırarak tüm kullanım alanlarını inceleyin →
+          </span>
+        </div>
+
+        <div
+          style={{
+            display: "flex",
+            gap: "18px",
+            overflowX: "auto",
+            paddingBottom: "14px",
+            scrollSnapType: "x mandatory",
+            WebkitOverflowScrolling: "touch",
+          }}
+        >
+          {sectorCatalog.map((item, i) => (
+            <div
+              key={i}
+              style={{
+                minWidth: "285px",
+                maxWidth: "300px",
+                flexShrink: 0,
+                scrollSnapAlign: "start",
+                borderRadius: "20px",
+                overflow: "hidden",
+                background: "rgba(15, 23, 42, 0.72)",
+                border: "1px solid rgba(255,255,255,0.09)",
+                boxShadow: "0 16px 40px rgba(0,0,0,0.35)",
+              }}
+            >
+              <div style={{ position: "relative", height: "168px", overflow: "hidden", background: "#0f172a" }}>
+                <img
+                  src={item.img}
+                  alt={item.title}
+                  style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+                />
+                <div
+                  style={{
+                    position: "absolute",
+                    inset: 0,
+                    background: "linear-gradient(180deg, transparent 40%, rgba(15,23,42,0.92) 100%)",
+                  }}
+                />
+                <span
+                  style={{
+                    position: "absolute",
+                    top: "12px",
+                    left: "12px",
+                    padding: "4px 10px",
+                    borderRadius: "999px",
+                    background: "rgba(11,17,32,0.75)",
+                    backdropFilter: "blur(8px)",
+                    border: "1px solid rgba(255,255,255,0.14)",
+                    fontSize: "11px",
+                    fontWeight: 700,
+                    color: "#34d399",
+                  }}
+                >
+                  {item.tag}
+                </span>
+              </div>
+
+              <div style={{ padding: "16px 18px 20px" }}>
+                <h3 style={{ fontSize: "16px", fontWeight: 700, marginBottom: "6px" }}>{item.title}</h3>
+                <p style={{ fontSize: "12.5px", color: "#94a3b8", lineHeight: 1.55 }}>{item.desc}</p>
+              </div>
+            </div>
+          ))}
         </div>
       </section>
 
