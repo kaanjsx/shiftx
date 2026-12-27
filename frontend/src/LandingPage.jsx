@@ -39,7 +39,7 @@ export default function LandingPage({ onEnterTerminal, onEnterPortal }) {
   const [staffCount, setStaffCount] = useState(25);
   const [form, setForm] = useState({ name: "", company: "", phone: "", count: "10-50", message: "" });
 
-  const WHATSAPP_NUMBER = "905XXXXXXXXX"; // Örn: 905321234567 (+ ve boşluk olmadan)
+  const WHATSAPP_NUMBER = "905XXXXXXXXX"; // Örn: 9054555555 (+ ve boşluk olmadan)
 
   useEffect(() => {
     const t = setInterval(() => {
@@ -119,37 +119,37 @@ const sectorCatalog = [
       title: "Restoran & Kafe",
       desc: "Mutfak ve salon vardiyalarını kasa tabletinden anında takip edin.",
       tag: "3–50 Personel",
-      img: "https://images.unsplash.com/photo-1554118811-1e0d58224f24?auto=format&fit=crop&w=600&q=80",
+      img: "/sectors/kafe.png",
     },
     {
       title: "Fabrika & Üretim",
       desc: "Turnike ve parmak izi maliyeti olmadan vardiya geçişleri.",
       tag: "20–500+ Personel",
-      img: "https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?auto=format&fit=crop&w=600&q=80",
+      img: "/sectors/fabrika.png",
     },
     {
       title: "Lojistik & Depo",
       desc: "Saha, depo ve şoför ekiplerinde konum onaylı giriş-çıkış.",
       tag: "Çoklu Şube",
-      img: "https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&w=600&q=80",
+      img: "/sectors/lojistik.png",
     },
     {
       title: "Klinik & Sağlık",
       desc: "Temassız, hijyenik ve nöbet düzenine tam uyumlu QR takip.",
       tag: "Temassız",
-      img: "https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?auto=format&fit=crop&w=600&q=80",
+      img: "/sectors/klinik.png",
     },
     {
       title: "Ajans & Teknoloji",
       desc: "Hibrit ve esnek çalışma saatlerinde otomatik anlık puantaj.",
       tag: "Esnek Mesai",
-      img: "https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=600&q=80",
+      img: "/sectors/ofis.png",
     },
     {
       title: "Mağaza & Perakende",
       desc: "Tüm şubelerin açılış ve kapanış saatlerini tek panelden görün.",
       tag: "Zincir Mağaza",
-      img: "https://images.unsplash.com/photo-1441986300917-64674bd600d8?auto=format&fit=crop&w=600&q=80",
+      img: "/sectors/magaza.png",
     },
   ];
 
